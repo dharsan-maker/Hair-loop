@@ -1,16 +1,37 @@
 {
+  "id": "./",
   "name": "Hair Loop",
   "short_name": "Hair Loop",
-  "start_url": "./",
+  "description": "Your hair growth routine, on time: plan, learn, shop and track meds.",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0e0b1a",
-  "theme_color": "#b79cf8",
+  "theme_color": "#0e0b1a",
+  "lang": "en",
+  "categories": [
+    "health",
+    "lifestyle"
+  ],
   "icons": [
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
