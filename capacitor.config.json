@@ -1,0 +1,8 @@
+{
+  "appId": "com.dharsan.hairloop",
+  "appName": "Hair Loop",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#080512"
+  }
+}
