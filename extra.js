@@ -2,7 +2,7 @@
 (()=>{
 const CP=window.Capacitor,nat=!!(CP&&CP.isNativePlatform&&CP.isNativePlatform());
 const LN=nat?CP.registerPlugin('LocalNotifications'):null,SLG=nat?CP.registerPlugin('ScreenLog'):null;
-let lp='home',dp='today',ld=TODAY(),dsel=new Date().getDay(),mt=null,busy=0,S={n:'',e:'',u:''},bk='',msg='',pr={f:'all',o:'bud'},nf={};
+let lp='home',dp='today',ld=TODAY(),dsel=new Date().getDay(),mt=null,busy=0,S={n:'',e:'',u:'',b:'',err:'',pend:0,next:0},bk='',msg='',pr={f:'all',o:'bud'},nf={};
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dS=t=>iso(new Date(t)),m2=s=>{const[h,m]=s.split(':');return +h*60+ +m};
 const pc=n=>Math.max(0,Math.min(100,Math.round(n*100)));
@@ -117,7 +117,8 @@ function tl(){const t=TODAY(),d=dayOf(t);if(!d)return'<p class="note">Start your
 const WHY={r1:['Forgot',10],r2:['No time',60],r3:['Too tired',30],r4:['Ran out',0]};
 function recWhy(day,id,r){const k='why:'+day,o=get(k,{});o[id]={r,t:Date.now()};set(k,o)}
 /* ===== NOTIFICATIONS ===== */
-async function stat(){if(!LN)return;try{S.n=(await LN.checkPermissions()).display}catch(e){}try{S.e=(await LN.checkExactNotificationSetting()).exact_alarm}catch(e){}await syncAuto()}
+async function pend(){try{const p=(await LN.getPending()).notifications.filter(n=>n.id<900000||n.id==999990),ts=p.map(n=>n.schedule&&n.schedule.at?new Date(n.schedule.at).getTime():0).filter(Boolean).sort();S.pend=p.length;S.next=ts[0]||0}catch(e){}}
+async function stat(){if(!LN)return;try{S.n=(await LN.checkPermissions()).display}catch(e){}try{S.e=(await LN.checkExactNotificationSetting()).exact_alarm}catch(e){}try{S.b=(await SLG.batteryState()).ok?'on':'off'}catch(e){}await syncAuto();await pend()}
 async function sched(){if(!LN||busy||S.n=='denied')return;busy=1;
  try{const p=await LN.getPending(),old=p.notifications.filter(n=>n.id<900000).map(n=>({id:n.id}));if(old.length)await LN.cancel({notifications:old});
   const now=Date.now(),t=TODAY(),sp=SP(),L=[];
@@ -136,8 +137,10 @@ async function sched(){if(!LN||busy||S.n=='denied')return;busy=1;
    [['mid',630],['eve',1020]].forEach(([s,mn],j)=>{const pm=meal(day,s);add(b+4+j,day,mn,s=='mid'?'Mid morning snack':'Evening snack',pm?pm[0]+' (~'+pm[1]+' g protein)':'Have a protein snack','MEAL',{k:'meal',slot:s,day})});
    add(b+6,day,660,'Water','Have a glass of water',null,{k:'x'});
    add(b+7,day,900,'Water and a short walk','A glass of water and 10 min walk',null,{k:'x'})}
-  if(L.length)await LN.schedule({notifications:L})}catch(e){}
+  S.err='';for(let i=0;i<L.length;i+=12){try{await LN.schedule({notifications:L.slice(i,i+12)})}catch(e){S.err=String(e&&e.message||e).slice(0,140)}}
+  await pend()}catch(e){S.err=String(e&&e.message||e).slice(0,140)}
  busy=0}
+function testNote(){if(!LN)return;LN.schedule({notifications:[{id:999990,title:'Test reminder',body:'Close the app now. If this shows with the app closed, reminders work.',schedule:{at:new Date(Date.now()+6e4),allowWhileIdle:true},actionTypeId:'TASK',channelId:'hl',extra:{k:'x'}}]}).then(pend).catch(e=>{S.err=String(e&&e.message||e).slice(0,140)})}
 function later(n,m,body){if(!LN)return;LN.schedule({notifications:[{id:900000+Math.floor(Math.random()*90000),title:n.title||'Reminder',body:body||('Reminder: '+(n.body||'')),schedule:{at:new Date(Date.now()+m*6e4),allowWhileIdle:true},actionTypeId:n.actionTypeId,channelId:'hl',extra:n.extra||{}}]}).catch(()=>{})}
 function askWhy(x){if(!LN)return;LN.schedule({notifications:[{id:900000+Math.floor(Math.random()*90000),title:'Why not '+(x.nm||'this task')+'?',body:'Pick one so I can reschedule it smartly',schedule:{at:new Date(Date.now()+2500),allowWhileIdle:true},actionTypeId:'WHY',channelId:'hl',extra:{k:'why',id:x.id,day:x.day,nm:x.nm}}]}).catch(()=>{})}
 function onAct(a){const n=a.notification||{},x=n.extra||{},y=a.actionId=='yes',no=a.actionId=='no',day=x.day||TODAY();
@@ -193,8 +196,11 @@ function lifeScore(){const t=TODAY(),d=dayOf(t),I=sleepInfo(),H=Object.values(ge
  const it=[['Hair routine',d?completion(t):null,d?pc(completion(t))+'%':''],['Protein',Math.min(prot(t)/tg(),1),prot(t)+' / '+tg()+' g'],['Sleep',I?I.score/100:null,I?I.score+' / 100':'no data'],['Meditation',Math.min(get('med:'+t,0)/10,1),get('med:'+t,0)+' / 10 min'],['Water',Math.min(get('wtr:'+t,0)/wGoal(),1),get('wtr:'+t,0)+' / '+wGoal()],['Habits',H/HAB.length,H+' / '+HAB.length]];
  const v=it.filter(x=>x[1]!=null);return{it,sc:v.length?Math.round(100*v.reduce((q,x)=>q+x[1],0)/v.length):0}}
 function setup(){if(!nat)return sec('Setup','<div class="warn">Install the APK on your phone for real notifications and phone sleep tracking.</div>');
- const r=(l,ok,a)=>`<div class="row" style="margin:9px 0"><span>${l}</span>${ok?'<b style="color:var(--lav)">On</b>':`<button class="mini" data-x="${a}">Allow</button>`}</div>`;
- return sec('Setup',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Phone screen data for sleep',S.u=='on','usage')+'<p class="note">Vivo: Settings, Battery, Background power consumption, Hair Loop, Allow. Also turn on Autostart. Otherwise Vivo can silence reminders.</p>'))}
+ const r=(l,ok,a,t)=>`<div class="row" style="margin:9px 0"><span>${l}</span>${ok?'<b style="color:var(--lav)">On</b>':`<button class="mini" data-x="${a}">${t||'Allow'}</button>`}</div>`;
+ return sec('Setup',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Run in background (battery)',S.b=='on','batt')+r('Phone screen data for sleep',S.u=='on','usage')
+ +`<p class="txt"><small>Scheduled reminders: <b>${S.pend}</b>${S.next?'. Next at '+new Date(S.next).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):''}${S.err?'<br>Error: '+E(S.err):''}</small></p>`
+ +'<div class="row" style="gap:8px"><button class="ghost" data-x="resched">Reschedule now</button><button class="ghost" data-x="testn">Test in 1 min</button></div><button class="ghost" data-x="appset">Open app settings</button>'
+ +'<p class="note">Vivo needs all of these or it kills reminders when the app is closed: 1) Run in background above: Allow. 2) Settings, Apps, Autostart: Hair Loop on. 3) Settings, Battery, Background power consumption: Hair Loop, Allow. 4) Open recent apps, pull down or long press the Hair Loop card, tap Lock. 5) Never swipe Hair Loop away. 6) App notifications: allow all, show on lock screen.</p>'))}
 function vHome(){const {it,sc}=lifeScore(),I=sleepInfo(),al=advice(I).slice(0,2),le=get('lastexp',0),dd=le?Math.floor((Date.now()-le)/864e5):null;
  if(dd==null||dd>=7)al.push(dd==null?'You have never exported a backup. Open Data and export one, so reinstalling never loses your history.':`Last backup was ${dd} days ago. Export a fresh one in Data.`);
  return card(`<small>Life score today</small><div style="font-size:2.6rem;font-weight:700;line-height:1.1">${sc}</div>${it.map(x=>bar(x[0],x[1]||0,x[2])).join('')}`)+sec('Smart timing',card(tl()))+sec('Heads up',card(al.map(tx).join('')))+setup()}
@@ -273,6 +279,10 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-x]');if(!a
  if(x=='perm'&&LN)LN.requestPermissions().then(stat).then(()=>{sched();render()});
  if(x=='exact'&&LN)LN.changeExactNotificationSetting().then(stat).then(()=>{sched();render()});
  if(x=='usage'&&SLG)SLG.openSettings();
+ if(x=='batt'&&SLG)SLG.allowBattery().then(()=>setTimeout(()=>stat().then(render),1500)).catch(()=>{});
+ if(x=='appset'&&SLG)SLG.appSettings();
+ if(x=='testn')testNote();
+ if(x=='resched'){S.err='';sched()}
  render();if(x=='expcopy'||x=='expshare'){const b=$('#bkt');if(b){b.focus();b.select()}}});
 document.addEventListener('change',e=>{const a=e.target.closest('[data-x]');if(!a)return;const x=a.dataset.x;
  if(x=='wtkg'&&+a.value>20)set('wtkg',+a.value);
