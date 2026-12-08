@@ -229,3 +229,6 @@ input:checked+.ck{animation:tick .35s cubic-bezier(.3,1.6,.5,1)}
 .th{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none}
 .t:has(input:disabled){opacity:.6}
 input[type=time],input[type=number]{background:var(--s2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+select,textarea{background:var(--s2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;max-width:100%}
+input[type=date]{background:var(--s2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+#tabs{padding:4px}#tabs button{font-size:.58rem!important;padding:7px 0}#tabs svg{width:20px;height:20px}
