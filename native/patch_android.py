@@ -22,7 +22,7 @@ for f in ('MainActivity.java', 'ScreenLogPlugin.java'):
 # 3. Permissions
 mf = f'{base}/AndroidManifest.xml'
 x = open(mf).read()
-perms = ['POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED', 'VIBRATE', 'WAKE_LOCK', 'PACKAGE_USAGE_STATS']
+perms = ['POST_NOTIFICATIONS', 'SCHEDULE_EXACT_ALARM', 'RECEIVE_BOOT_COMPLETED', 'VIBRATE', 'WAKE_LOCK', 'PACKAGE_USAGE_STATS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
 add = ''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if p not in x)
 x = x.replace('<application', add + '    <application', 1)
 open(mf, 'w').write(x)

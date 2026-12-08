@@ -5,6 +5,8 @@ import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.PowerManager;
 import android.os.Process;
 import android.provider.Settings;
 import com.getcapacitor.JSArray;
@@ -60,5 +62,30 @@ public class ScreenLogPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("events", arr);
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void batteryState(PluginCall call) {
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        JSObject o = new JSObject();
+        o.put("ok", pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void allowBattery(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        i.setData(Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void appSettings(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
     }
 }
