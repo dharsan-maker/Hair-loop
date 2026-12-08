@@ -228,3 +228,4 @@ input:checked+.ck{animation:tick .35s cubic-bezier(.3,1.6,.5,1)}
 .op.on{background:var(--lav);color:var(--on);border-color:var(--lav)}
 .th{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none}
 .t:has(input:disabled){opacity:.6}
+input[type=time],input[type=number]{background:var(--s2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}

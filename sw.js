@@ -1,5 +1,5 @@
-const C='hair-loop-v10';
-const ASSETS=['./','index.html','style.css','content.js','app.js','manifest.json','icon.png','icon-192.png','icon-512.png','icon-maskable-512.png','favicon.png'];
+const C='hair-loop-v11';
+const ASSETS=['./','index.html','style.css','content.js','app.js','extra.js','manifest.json','icon.png','icon-192.png','icon-512.png','icon-maskable-512.png','favicon.png'];
 self.addEventListener('install',e=>{
   self.skipWaiting();
   e.waitUntil(caches.open(C).then(c=>Promise.all(ASSETS.map(a=>c.add(a).catch(()=>{})))));

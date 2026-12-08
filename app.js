@@ -356,7 +356,7 @@ function render(){
   coach();
   const q=quiet;quiet=0;$('#app').className=q?'qt':'';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
-  $('#app').innerHTML={plan:vPlan,learn:vLearn,shop:vShop,meds:vMeds,me:vMe}[tab]()+vCal()+vAsk();
+  $('#app').innerHTML=({plan:vPlan,learn:vLearn,shop:vShop,meds:vMeds,me:vMe,...(window.XV||{})})[tab]()+vCal()+vAsk();
 }
 function chime(){
   try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();
