@@ -28,7 +28,7 @@ jobs:
       - name: Prepare web files and Capacitor config
         run: |
           mkdir -p www
-          for f in index.html app.js content.js style.css manifest.json sw.js favicon.png icon.png icon-180.png icon-192.png icon-512.png icon-maskable-512.png; do
+          for f in index.html app.js extra.js content.js style.css manifest.json sw.js favicon.png icon.png icon-180.png icon-192.png icon-512.png icon-maskable-512.png; do
             [ -f "$f" ] && cp "$f" "www/$f"
           done
           [ -d "img" ] && cp -r img "www/"
@@ -41,8 +41,10 @@ jobs:
 
       - name: Install Capacitor and build Android APK
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
           npx cap add android
+          python3 -m pip install pillow || pip install pillow --break-system-packages
+          python3 native/patch_android.py
           npx cap sync android
           cd android
           chmod +x gradlew
@@ -53,4 +55,3 @@ jobs:
         with:
           name: Hair-Loop-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          
