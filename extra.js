@@ -1,7 +1,12 @@
 /* Hair Loop extras: Sleep, Diet, Life tabs + smart notifications. */
 (()=>{
+const showErr=(w,e)=>{window.__xerr=(window.__xerr||'')+' ['+w+': '+(e&&e.message||e)+']';try{let d=document.getElementById('xerr');if(!d){d=document.createElement('div');d.id='xerr';d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#7a1020;color:#fff;font:12px monospace;padding:8px;max-height:30vh;overflow:auto';document.body.appendChild(d)}d.textContent='Hair Loop error: '+window.__xerr}catch(x){}};
+window.addEventListener('error',e=>showErr('js',e.error||e.message));
+window.addEventListener('unhandledrejection',e=>showErr('promise',e.reason));
+try{
+
 const CP=window.Capacitor,nat=!!(CP&&CP.isNativePlatform&&CP.isNativePlatform());
-const LN=nat?CP.registerPlugin('LocalNotifications'):null,SLG=nat?CP.registerPlugin('ScreenLog'):null;
+let LN=null,SLG=null;try{if(nat){LN=CP.registerPlugin('LocalNotifications');}}catch(e){window.__xerr=(window.__xerr||'')+' LN:'+e}try{if(nat){SLG=CP.registerPlugin('ScreenLog');}}catch(e){window.__xerr=(window.__xerr||'')+' SL:'+e}
 let lp='home',dp='today',ld=TODAY(),dsel=new Date().getDay(),mt=null,busy=0,S={n:'',e:'',u:'',b:'',err:'',pend:0,next:0},bk='',msg='',pr={f:'all',o:'bud'},nf={};
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dS=t=>iso(new Date(t)),m2=s=>{const[h,m]=s.split(':');return +h*60+ +m};
@@ -47,7 +52,7 @@ function infer(ev){ev.sort((a,b)=>a.t-b.t);const on=[];let st=null;
    A[d]={b:g.b,w:g.w,wk:g.n-1,pre:Math.round(pre)}}});
  set('auto',A)}
 async function syncAuto(){if(!SLG)return;try{const g=await SLG.hasAccess();S.u=g.granted?'on':'off';if(g.granted){const r=await SLG.getEvents({since:Date.now()-14*864e5});infer(r.events||[])}}catch(e){}}
-const _md=window.markDone,_tasks=window.tasks;
+const _md=window.markDone||markDone,_tasks=window.tasks||tasks;
 const doneQ=(id)=>{const t=TODAY(),D=get('done:'+t,[]);if(!D.includes(id))_md(id,t)};
 function bedNow(){const L=get('sleep',[]);if(!(L.length&&!L[L.length-1].w)){L.push({b:Date.now()});set('sleep',L)}doneQ('bed')}
 function wake(){const L=get('sleep',[]),now=Date.now(),l=L[L.length-1];if(l&&l.w&&now-l.w<6e5)return;
@@ -299,4 +304,6 @@ nb('sleep','Sleep','M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',lb);
 nb('diet','Diet','M12 7c-2-2-6-1-6 4 0 4 3 8 6 8s6-4 6-8c0-5-4-6-6-4zM12 7c0-2 1-3 3-4',lb);
 nb('life','Life','M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z');
 init();
+
+}catch(e){showErr('start',e)}
 })();
