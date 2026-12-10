@@ -6,8 +6,9 @@ window.addEventListener('unhandledrejection',e=>showErr('promise',e.reason));
 try{
 
 const CP=window.Capacitor,nat=!!(CP&&CP.isNativePlatform&&CP.isNativePlatform());
-let LN=null,SLG=null;try{if(nat){LN=CP.registerPlugin('LocalNotifications');}}catch(e){window.__xerr=(window.__xerr||'')+' LN:'+e}try{if(nat){SLG=CP.registerPlugin('ScreenLog');}}catch(e){window.__xerr=(window.__xerr||'')+' SL:'+e}
-let lp='home',dp='today',ld=TODAY(),dsel=new Date().getDay(),mt=null,busy=0,S={n:'',e:'',u:'',b:'',err:'',pend:0,next:0},bk='',msg='',pr={f:'all',o:'bud'},nf={};
+const reg=n=>{if(CP&&typeof CP.registerPlugin=='function')return CP.registerPlugin(n);if(CP&&CP.Plugins&&CP.Plugins[n])return CP.Plugins[n];throw new Error(n+' plugin not found')};
+let LN=null,SLG=null;try{if(nat){LN=reg('LocalNotifications');}}catch(e){window.__xerr=(window.__xerr||'')+' LN:'+e}try{if(nat){SLG=reg('ScreenLog');}}catch(e){window.__xerr=(window.__xerr||'')+' SL:'+e}
+let lp='home',dp='today',ld=TODAY(),dsel=new Date().getDay(),mt=null,busy=0,S={n:'',e:'',u:'',b:'',err:'',pend:0,next:0},bk='',msg='',pr={f:'all',o:'bud'},nf={};window.__S=S;
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dS=t=>iso(new Date(t)),m2=s=>{const[h,m]=s.split(':');return +h*60+ +m};
 const pc=n=>Math.max(0,Math.min(100,Math.round(n*100)));
@@ -19,7 +20,7 @@ const card=h=>`<div class="card pad">${h}</div>`,sec=(t,h)=>`<div class="sec"><h
 
 /* ===== SLEEP DATA ===== */
 function nights(n){const L=get('sleep',[]).filter(x=>x.w),A=get('auto',{}),o=[],t=TODAY();
- for(let i=0;i<n;i++){const d=addD(t,-i),m=L.filter(x=>dS(x.w)==d).pop(),a=A[d];if(!m&&!a)continue;let b,w,s;
+ for(let i=0;i<n;i++){const d=addD(t,-i),m=L.filter(x=>dS(x.w)==d).pop(),a=A[d];if(!m&&!a)continue;if(m&&(m.w-m.b)/36e5>16&&!a)continue;let b,w,s;
   if(m&&a){const ok=Math.abs(m.b-a.b)<=45*6e4&&Math.abs(m.w-a.w)<=45*6e4;b=ok?(m.b+a.b)/2:m.b;w=ok?(m.w+a.w)/2:m.w;s=ok?'Phone and taps agree':'Phone and taps differ'}
   else{const z=m||a;b=z.b;w=z.w;s=m?'From your taps':'From phone screen'}
   o.push({d,b,w,h:(w-b)/36e5,s,m,a})}return o}
@@ -55,7 +56,7 @@ async function syncAuto(){if(!SLG)return;try{const g=await SLG.hasAccess();S.u=g
 const _md=window.markDone||markDone,_tasks=window.tasks||tasks;
 const doneQ=(id)=>{const t=TODAY(),D=get('done:'+t,[]);if(!D.includes(id))_md(id,t)};
 function bedNow(){const L=get('sleep',[]);if(!(L.length&&!L[L.length-1].w)){L.push({b:Date.now()});set('sleep',L)}set('bedMin:'+TODAY(),mins());doneQ('bed');if(typeof sched=='function')sched()}
-function wake(){const L=get('sleep',[]),now=Date.now(),l=L[L.length-1];if(l&&l.w&&now-l.w<6e5)return;
+function wake(){const L=get('sleep',[]),now=Date.now(),l=L[L.length-1];if(l&&l.w&&now-l.w<6e5)return;if(!(l&&!l.w)&&new Date().getHours()>=14){msg='It is afternoon. Wake taps only count in the morning, or after you tapped I am going to bed.';return}
  if(l&&!l.w)l.w=now;else{const a=get('auto',{})[TODAY()],sp=SP(),[bh,bm]=sp.bed.split(':'),d=parse(+bh<5?TODAY():addD(TODAY(),-1));d.setHours(+bh,+bm,0,0);L.push({b:a?a.b:d.getTime(),w:now,est:1})}
  set('sleep',L);set('wakeMin:'+TODAY(),mins());doneQ('wk');if(typeof sched=='function')sched()}
 function saveNight(d,b,w){if(!d||!b||!w)return'Fill date, bed time and wake time.';const wt=parse(d),[wh,wm]=w.split(':');wt.setHours(+wh,+wm,0,0);const bt=parse(d),[bh,bn]=b.split(':');bt.setHours(+bh,+bn,0,0);if(bt>=wt)bt.setDate(bt.getDate()-1);
@@ -99,7 +100,7 @@ const wdOf=day=>parse(day).getDay();
 function planOf(day){const dw=get('dw',null);if(!dw)return null;return dw[wdOf(day)]||null}
 function meal(day,s){const p=planOf(day);if(!p||p[s]==null)return null;return MENU[s][p[s]]||null}
 function ate(s,day,v){const k='ate:'+day,o=get(k,{});o[s]=v==null?!o[s]:v;set(k,o)}
-function prot(day){const o=get('diet:'+day,{}),a=get('ate:'+day,{});let q=FOODS.reduce((x,f)=>x+(o[f[0]]||0)*f[3],0);SLOTS.forEach(([s])=>{if(a[s]){const m=meal(day,s);if(m)q+=m[1]}});return q}
+function prot(day){const o=get('diet:'+day,{}),a=get('ate:'+day,{}),ML=get('mlog:'+day,[]),LS=ML.map(m=>m.slot);let q=FOODS.reduce((x,f)=>x+(o[f[0]]||0)*f[3],0);SLOTS.forEach(([s])=>{if(a[s]&&!LS.includes(s)){const m=meal(day,s);if(m)q+=m[1]}});q+=ML.reduce((x,m)=>x+(+m.p||0),0);return Math.round(q)}
 function autofill(){const p=get('dpref',{v:'nv',b:2}),ok=m=>(p.v=='veg'?m[2]==1:p.v=='egg'?(m[2]==1||/egg/i.test(m[0])):true)&&m[3]<=p.b,dw={};
  for(let d=0;d<7;d++){dw[d]={};SLOTS.forEach(([s],k)=>{const L=MENU[s].filter(ok),A=L.length?L:MENU[s];dw[d][s]=MENU[s].indexOf(A[(d*2+k)%A.length])})}set('dw',dw)}
 function dayTotal(d){const p=get('dw',{})[d];return p?SLOTS.reduce((q,[s])=>q+((p[s]!=null&&MENU[s][p[s]])?MENU[s][p[s]][1]:0),0):0}
@@ -293,8 +294,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-x]');if(!a
  if(x=='expcopy'){bk=backupText();set('lastexp',Date.now())}
  if(x=='expshare'){bk=backupText();set('lastexp',Date.now());try{const f=new File([bk],'hair-loop-backup.json',{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Hair Loop backup'}).catch(()=>{});else navigator.share?navigator.share({title:'Hair Loop backup',text:bk}).catch(()=>{}):0}catch(err){}}
  if(x=='impm')msg=doImport($('#impt').value,'merge'); if(x=='impr')msg=doImport($('#impt').value,'replace');
- if(x=='perm'){(LN?run('perm ask',()=>LN.requestPermissions()):Promise.resolve(dg('perm','LN missing'))).then(stat).then(()=>{sched();render()})}
- if(x=='exact'){(LN?run('exact',()=>LN.changeExactNotificationSetting()):Promise.resolve(dg('exact','LN missing'))).then(stat).then(()=>{sched();render()})}
+ if(x=='perm'){(LN?run('perm ask',()=>LN.requestPermissions()):Promise.resolve(dg('perm','LN missing'))).then(stat).then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})}
+ if(x=='exact'){(LN?run('exact',()=>LN.changeExactNotificationSetting()):Promise.resolve(dg('exact','LN missing'))).then(stat).then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})}
  if(x=='usage'){SLG?run('usage',()=>SLG.openSettings()).then(()=>render()):dg('usage','ScreenLog plugin missing')}
  if(x=='batt'){SLG?run('battery',()=>SLG.allowBattery()).then(()=>setTimeout(()=>stat().then(render),1500)):dg('battery','ScreenLog plugin missing')}
  if(x=='appset'){SLG?run('appsettings',()=>SLG.appSettings()):dg('appsettings','ScreenLog plugin missing')}
@@ -308,7 +309,7 @@ document.addEventListener('change',e=>{const a=e.target.closest('[data-x]');if(!
  if(x=='impf'&&a.files&&a.files[0]){const r=new FileReader();r.onload=()=>{msg=doImport(String(r.result),'merge');render()};r.readAsText(a.files[0]);return}
  render()});
 let st;document.addEventListener('click',()=>{clearTimeout(st);st=setTimeout(sched,1200)});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)stat().then(()=>{sched();render()})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncAuto().then(stat).then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})});
 /* ===== NAV ===== */
 const ic=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`,nb=(t,n,p,before)=>{const b=document.createElement('button');b.dataset.t=t;b.innerHTML=ic(p)+n;before?$('#tabs').insertBefore(b,before):$('#tabs').appendChild(b)};
 const lb=document.querySelector('#tabs button[data-t=learn]');
@@ -322,6 +323,7 @@ init();
 
 /* ===================== PRO GLASS UI LAYER: centered transparent modal, permission prompt, pro animations ===================== */
 (()=>{try{
+const S=window.__S||{};
 const CSS=`
 body{background:radial-gradient(900px 560px at 88% -6%,color-mix(in srgb,var(--lav) 34%,transparent),transparent 62%),radial-gradient(680px 560px at -10% 42%,color-mix(in srgb,var(--ok) 16%,transparent),transparent 62%),var(--bg) fixed;padding-bottom:96px!important}
 #tabs{display:none!important}
@@ -331,11 +333,11 @@ body{background:radial-gradient(900px 560px at 88% -6%,color-mix(in srgb,var(--l
 .hd::after{content:"";position:absolute;width:240px;height:240px;right:-60px;top:-90px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.32),transparent 66%);animation:xfloat 8s ease-in-out infinite;pointer-events:none}
 @keyframes xfloat{50%{transform:translate(-18px,14px) scale(1.08)}}
 @keyframes xup{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
-#app .sheet>*{animation:xup .48s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*45ms)}
+#app:not(.qt) .sheet>*{animation:xup .48s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*45ms)}
 button,.lr,.mini,.cta,.op,.sw{transition:transform .18s cubic-bezier(.22,1,.36,1),filter .18s,box-shadow .22s,background .2s}
 button:active,.lr:active{transform:scale(.96)}
 .cta{box-shadow:0 8px 24px color-mix(in srgb,var(--lav) 42%,transparent)}
-.xgl{position:fixed;z-index:70;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--on) 58%,transparent);color:var(--lav);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);top:calc(env(safe-area-inset-top) + 14px);box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.xgl{position:fixed;z-index:70;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--s1) 94%,transparent);color:var(--lav);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);top:calc(env(safe-area-inset-top) + 14px);box-shadow:0 6px 18px rgba(0,0,0,.2)}
 #xmenu{right:14px}#xinfo{right:62px;font-weight:800;font-size:1.05rem;font-family:var(--fh),sans-serif}
 #xmenu svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
 #xov{position:fixed;inset:0;z-index:80;background:rgba(4,3,12,.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .28s ease}
@@ -415,14 +417,15 @@ function openPermModal(){
  +row('Background Battery','Keep reminders alive when app is closed',S.b=='on','batt')
  +row('Screen Usage Access','Auto-detect sleep & wake times',S.u=='on','usage')
  +`<button class="cta" style="margin-top:14px" data-xf="close">Done</button>`;
- open('sh');
+ sh.dataset.m='perm';open('sh');
 }
 window.__openPermModal=openPermModal;
+window.__refreshPerm=()=>{if(sh.classList.contains('on')&&sh.dataset.m=='perm')openPermModal()};
 
-function guide(){const c=cur(),g=GUIDE[c]||GUIDE.plan;
+function guide(){sh.dataset.m='guide';const c=cur(),g=GUIDE[c]||GUIDE.plan;
  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px"><div><h2>${g[0]}</h2><small style="color:var(--mut)">${g[1]}</small></div><button class="mini quiet" data-xf="close">×</button></div>${g[2].map((t,i)=>`<div class="st" style="animation-delay:${i*60}ms"><i>${i+1}</i><span>${t}</span></div>`).join('')}<div class="row" style="gap:8px;margin-top:12px"><button class="ghost" style="margin:0" data-xf="perms">Permissions</button><button class="cta" style="margin:0" data-xf="close">Got it</button></div>`;open('sh')}
 
-function fairyNow(){const t=TODAY(),d=dayOf(t),T=d?tasks(d,t):[],D=get('done:'+t,[]),m=mins(),n=T.filter(x=>!D.includes(x[1])&&tmin(x)>=m-20).slice(0,3),g=GUIDE[cur()]||GUIDE.plan,wMin=get('wakeMin:'+t,null);
+function fairyNow(){sh.dataset.m='fairy';const t=TODAY(),d=dayOf(t),T=d?tasks(d,t):[],D=get('done:'+t,[]),m=mins(),n=T.filter(x=>!D.includes(x[1])&&tmin(x)>=m-20).slice(0,3),g=GUIDE[cur()]||GUIDE.plan,wMin=get('wakeMin:'+t,null);
  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px"><div><h2>Hair Loop — Live Assistant</h2><small style="color:var(--mut)">${wMin!=null?'Woke up at '+hm(hh(wMin))+' · Schedule synced':'Smart 14-day hair & habit tracker'}</small></div><button class="mini quiet" data-xf="close">×</button></div>`
  +(n.length?n.map((x,i)=>`<div class="st" style="animation-delay:${i*60}ms"><i>${i+1}</i><span><b>${x[2]}</b> · ${hm(x[0])}<br><small style="color:var(--mut)">${x[3]||''}</small></span><button class="mini" data-xf="done" data-id="${x[1]}" style="margin-left:auto">Done</button></div>`).join(''):`<div class="st"><i>✓</i><span>All scheduled tasks for right now are complete!</span></div>`)
  +`<div class="st"><i>i</i><span><b>About ${g[0]}</b><br><small style="color:var(--mut)">${g[1]}</small></span></div>`
@@ -454,6 +457,6 @@ setInterval(tickClk,1000);
 function post(){const c=cur();document.querySelectorAll('#app .sheet').forEach(sh2=>{[...sh2.children].forEach((e,i)=>e.style.setProperty('--i',i))});
  if(c=='plan'&&!$$('#xclk')){const s=$$('#app .sheet');if(s)s.insertAdjacentHTML('afterbegin',clockHtml())}
  document.querySelectorAll('.mb').forEach(b=>{if(!b.querySelector('.xfw'))b.innerHTML=ORB(46)});tickClk()}
-const R=window.render;window.render=function(){R.apply(this,arguments);try{post()}catch(e){console.error(e)}};
+let lastTab=null;const R=window.render;window.render=function(){const same=lastTab===cur();lastTab=cur();if(same)quiet=1;const y=window.scrollY;R.apply(this,arguments);if(same)window.scrollTo(0,y);try{post()}catch(e){console.error(e)}};
 render();
 }catch(e){window.__xerr=(window.__xerr||'')+' [ui: '+(e&&e.message||e)+']';}})();

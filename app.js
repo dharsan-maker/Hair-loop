@@ -16,6 +16,9 @@ const grp=h=>h<'12'?'Morning':h<'19'?'Daytime':'Evening';
 let tab='plan',sel=TODAY(),page=null,cheer=0,party=0,cal=null,tipI=-1,AC,quiet=0,LEARN={},lastMin=-1,ask=null,mp=null,recent=[],fast=0,copied=0;
 const mins=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
 const tmin=x=>{const[h,m]=x[0].split(':');return +h*60+ +m};
+const LASTM={hyd:660,brsh:660,rest:660,scan:1140,fen:660,pow:660,oil:1140,bath:1260,sm:1260,bf:690,seed:840,lu:960,tea:1050,din:1290,roll:1260,mas:1350,sn:1350,soak:1410,mdt:1350,wk:840};
+const WHYM={tea:'Green tea this late can keep you awake. Have it at 4 PM tomorrow.',fen:'Fenugreek works best on an empty stomach. Tomorrow, right after waking.',pow:'The leaf powder is a morning drink. Tomorrow, right after waking.',oil:'Oil needs 30 min on the scalp before a wash. Too late today.',bath:'It is too late for a proper wash today. Back on track tomorrow.',sm:'Serum goes on after the bath. Do the night serum instead.',bf:'Breakfast time has passed. Make lunch count for protein.',lu:'Lunch time has passed. Keep dinner light and high in protein.',din:'Dinner time has passed.',roll:'The roller needs a clean, calm evening. Too late today.',hyd:'The morning window has closed. Drink water through the day.',brsh:'Morning step. The window has closed.',rest:'Morning step. The window has closed.',seed:'Have the seeds with your next meal.',scan:'Progress photos need good light. Do them tomorrow morning.',wk:'Wake check closed. Tap I am awake tomorrow so the day shifts properly.'};
+const tail=x=>LASTM[x[1]]?Math.max(LASTM[x[1]],tmin(x)+120):1439;
 const hh=n=>pad(Math.floor(n/60)%24)+':'+pad(n%60);
 const clk=()=>{const d=new Date();return[(d.getHours()%12||12)+':'+pad(d.getMinutes()),pad(d.getSeconds()),d.getHours()<12?'AM':'PM']};
 const dur=w=>(w>=60?Math.floor(w/60)+' h ':'')+(w%60)+' min';
@@ -113,12 +116,14 @@ function roadmap(){
 function say(t,nx,d,open,T,S){
   const lp=loopOf(t),st=get('start'),ak=Object.keys(get('adj:'+t,{}));
   if(sel!=t)return [`This is ${fmt(sel,{weekday:'long',day:'numeric',month:'short'})}. Tap a day to look back or ahead.`,'happy'];
+  if(!nx&&S.miss.length)return [`You missed <b>${S.miss[0][2]}</b>${S.miss.length>1?' and '+(S.miss.length-1)+' more':''}. It is too late for today. Be consistent tomorrow.`,'sad'];
   if(!nx)return [`All done today! ${streak()} day streak. See you tomorrow.`,'wow'];
   const fresh=open.length==T.length&&!S.skip.length;
   if(ak.length&&fresh)return ['I adjusted today. A missed step was moved here. Check the Coach card for what changed.','happy'];
   if(d==1&&lp>1&&fresh)return [`Loop ${lp} begins today! Same routine, fresh start.`,'wow'];
   const y=addD(t,-1);
   if(fresh&&diff(y,st)>=0&&completion(y)<.7&&streak()==0)return ['Yesterday slipped away. No problem, start a new streak today.','sad'];
+  if(S.miss.length&&!S.now.length&&!S.over.length)return [`You missed <b>${S.miss[0][2]}</b>${S.miss.length>1?' and '+(S.miss.length-1)+' more':''}. It is too late for today. Next is <b>${nx[2]}</b> at ${hm(nx[0])}.`,'happy'];
   if(S.over.length)return [`Quick check: did you do <b>${S.over[0][2]}</b>? Tap Yes or Skip below.`,'happy'];
   if(S.now.length)return [`Time for <b>${S.now[0][2]}</b>. ${HINT[S.now[0][1]]||S.now[0][3]+'.'}`,'happy'];
   return [`Next is <b>${nx[2]}</b> at ${hm(nx[0])}, in ${dur(Math.max(tmin(nx)-mins(),0))}. ${HINT[nx[1]]||nx[3]+'.'}`,'happy'];
@@ -135,14 +140,14 @@ function vPlan(){
   if(!d)body=`${buddy('Your plan starts later. Tap the date at the top to look around.','happy')}<p class="empty">Your plan starts on ${fmt(st,{day:'numeric',month:'long'})}.</p>`;
   else{
     const T=tasks(d,sel),D=get('done:'+sel,[]),K=get('skip:'+sel,[]),open=T.filter(x=>!D.includes(x[1])&&!K.includes(x[1]));
-    const S={now:[],over:[],later:[],done:[],skip:[]};
-    T.forEach(x=>{const k=D.includes(x[1])?'done':K.includes(x[1])?'skip':!isT?'later':m>=tmin(x)+(x[1]=='bed'?150:60)?'over':m>=tmin(x)-15?'now':'later';S[k].push(x)});
+    const S={now:[],over:[],later:[],done:[],skip:[],miss:[]};
+    T.forEach(x=>{const k=D.includes(x[1])?'done':K.includes(x[1])?'skip':!isT?'later':m>tail(x)?'miss':m>=tmin(x)+(x[1]=='bed'?150:60)?'over':m>=tmin(x)-15?'now':'later';S[k].push(x)});
     const nx=isT?(S.now[0]||S.over[0]||S.later[0]):open[0],[msg,mood]=say(t,nx,d,open,T,S),pr=party;party=0;
     const TASK_IMG={tea:'01',roll:'02',oil:'03',bath:'04',sm:'07',sn:'07',fen:'08',pow:'09',seed:'11',mas:'06',scan:'02'};
-    const row=(x,mode)=>{const c=D.includes(x[1]),k=K.includes(x[1]),lk=!isT||(x[1]!='wk'&&x[1]!='bed'&&m<tmin(x)-30),nd=x[1]=='bath'&&x[4]&&x[4].indexOf('Keto')==0?'keto':NEED[x[1]],miss=nd&&H[nd]===false,ti=(x[4]&&x[4].indexOf('Keto')==0)?'05':TASK_IMG[x[1]];return `<li><label class="t ${c?'ok':''} ${k?'sk':''}"><input type="checkbox" data-a="chk" data-id="${x[1]}" ${c?'checked':''} ${lk&&!c?'disabled':''}>${CK}${ti?`<img class="th" src="img/${ti}.jpg" alt="" onerror="this.remove()">`:''}<span class="tx"><b>${x[2]}${x[4]?`<span class="tag">${x[4]}</span>`:''}${k?'<span class="tag">Skipped</span>':''}${miss?'<span class="tag buy">Buy first</span>':''}</b><small>${x[3]}${lk&&isT&&!c?' (opens at '+hm(hh(tmin(x)-30))+')':''}</small></span><span class="tm">${hm(x[0])}</span>${x[5]?`<button class="q" data-a="guide" data-g="${x[5]}" aria-label="How to do it">?</button>`:''}</label>${mode=='over'?`<div class="ask"><span>Did you do this?</span><button class="mini" data-a="mark" data-id="${x[1]}">Yes</button><button class="mini quiet" data-a="skip" data-id="${x[1]}">Skip</button></div>`:''}</li>`};
+    const row=(x,mode)=>{const c=D.includes(x[1]),k=K.includes(x[1]),lk=!isT||(x[1]!='wk'&&x[1]!='bed'&&m<tmin(x)-30),nd=x[1]=='bath'&&x[4]&&x[4].indexOf('Keto')==0?'keto':NEED[x[1]],miss=nd&&H[nd]===false,ti=(x[4]&&x[4].indexOf('Keto')==0)?'05':TASK_IMG[x[1]];return `<li><label class="t ${c?'ok':''} ${k?'sk':''}"><input type="checkbox" data-a="chk" data-id="${x[1]}" ${c?'checked':''} ${lk&&!c?'disabled':''}>${CK}${ti?`<img class="th" src="img/${ti}.jpg" alt="" onerror="this.remove()">`:''}<span class="tx"><b>${x[2]}${x[4]?`<span class="tag">${x[4]}</span>`:''}${k?'<span class="tag">Skipped</span>':''}${miss?'<span class="tag buy">Buy first</span>':''}</b><small>${x[3]}${lk&&isT&&!c?' (opens at '+hm(hh(tmin(x)-30))+')':''}</small></span><span class="tm">${hm(x[0])}</span>${x[5]?`<button class="q" data-a="guide" data-g="${x[5]}" aria-label="How to do it">?</button>`:''}</label>${mode=='miss'?`<div class="ask" style="flex-wrap:wrap"><span style="flex-basis:100%">${WHYM[x[1]]||'Too late to do this properly today.'}</span><button class="mini" data-a="mark" data-id="${x[1]}">I did it</button><button class="mini quiet" data-a="skip" data-id="${x[1]}">Skip</button></div>`:''}${mode=='over'?`<div class="ask"><span>Did you do this?</span><button class="mini" data-a="mark" data-id="${x[1]}">Yes</button><button class="mini quiet" data-a="skip" data-id="${x[1]}">Skip</button></div>`:''}</li>`};
     const sec=(h,sub,arr,mode)=>arr.length?`<div class="sec" style="margin-top:16px"><h2>${h}</h2>${sub?`<p class="note" style="margin:-4px 2px 8px">${sub}</p>`:''}<ul class="card">${arr.map(x=>row(x,mode)).join('')}</ul></div>`:'';
     let lists;
-    if(isT)lists=sec('Now','Due now, or within 15 minutes',S.now,'now')+sec('Check in','These are past their time. Did you do them?',S.over,'over')+sec('Coming up','',S.later,'later')+sec('Done','',[...S.done,...S.skip],'done');
+    if(isT)lists=sec('Now','Due now, or within 15 minutes',S.now,'now')+sec('Check in','These are past their time. Did you do them?',S.over,'over')+sec('Missed today','Too late to do these properly. Skip them and be consistent tomorrow.',S.miss,'miss')+sec('Coming up','',S.later,'later')+sec('Done','',[...S.done,...S.skip],'done');
     else{const g={};T.forEach(x=>(g[grp(x[0])]=g[grp(x[0])]||[]).push(x));lists=Object.keys(g).map(k=>sec(k,'',g[k],'x')).join('')}
     const cl=clk(),rm=roadmap();
     const glass=isT?`<div class="glass"><div class="clk"><b id="ck1">${cl[0]}</b><i id="ck2">${cl[1]}</i><span id="ck3">${cl[2]}</span></div><div class="g2"><small>${S.now.length?'Now':S.over.length?'Check in':'Up next'}</small><b>${nx?nx[2]:'All done'}</b>${nx?`<small>${S.now.length||S.over.length?hm(nx[0]):hm(nx[0])+', in '+dur(Math.max(tmin(nx)-m,0))}</small>`:''}</div>${nx&&!fut&&m>=tmin(nx)-30?`<button class="mark" data-a="mark" data-id="${nx[1]}">Done</button>`:''}</div>`:'';

@@ -1,6 +1,6 @@
-const C='hair-loop-v20';
+const C='hair-loop-v21';
 const ASSETS=[
-  './','index.html','style.css','content.js','app.js','extra.js','manifest.json',
+  './','index.html','style.css','content.js','app.js','extra.js','pro.js','manifest.json',
   'icon.png','icon-192.png','icon-512.png','icon-maskable-512.png','favicon.png',
   'img/01.jpg','img/02.jpg','img/03.jpg','img/04.jpg','img/05.jpg','img/06.jpg',
   'img/07.jpg','img/08.jpg','img/09.jpg','img/10.jpg','img/11.jpg','img/12.jpg'
