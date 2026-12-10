@@ -39,23 +39,51 @@ const haveMap=()=>{const h=get('have',null),o={};SHOP.forEach(s=>o[s[0]]=h?!!h[s
 function dayOf(s){const st=get('start',null);if(!st)return 0;const n=diff(s,st);return n<0?0:n%14+1}
 function loopOf(s){const st=get('start',null);if(!st)return 0;return Math.max(0,Math.floor(diff(s,st)/14))+1}
 function kind(d){return ROLL.includes(d)?'Shampoo, oil and dermaroller':REC.includes(d)?'No wash, roller recovery':KETO.includes(d)?'Ketoconazole wash':OIL.includes(d)?'Shampoo and oil':d%2?'Shampoo':'No wash'}
+function wakeOffset(s){
+  if(s!=TODAY())return 0;
+  const wMin=get('wakeMin:'+s,null);
+  if(wMin==null)return 0;
+  const sp=Object.assign({wake:'05:30'},get('sp',{}));
+  const [wh,wm]=sp.wake.split(':').map(Number);
+  const planWake=wh*60+wm;
+  const anchor=Math.max(planWake,360);
+  return Math.max(0,wMin-anchor);
+}
 function tasks(d,s){
   s=s||TODAY();const f=get('adj:'+s,{}),pf=get('adj:'+addD(s,-1),{});
   const o=OIL.includes(d)||!!f.oil,k=KETO.includes(d)||!!f.keto,r=ROLL.includes(d)||!!f.roll,noAm=r||REC.includes(d)||!!pf.roll,w=d%2==1||!!f.wash,t=[];
+  t.push(
+    ['05:45','hyd','Drink water','1 to 2 glasses right after waking up','Morning',''],
+    ['05:50','brsh','Brush teeth & rinse','Clean mouth before fenugreek & powder','Morning',''],
+    ['05:55','rest','Freshen up / Restroom','Morning routine reset','Morning','']
+  );
   if(d==1)t.push(['06:00','scan','Progress photos','4 angles, dry hair, same light','Scan','photos']);
-  t.push(['06:00','fen','Fenugreek water','Drink it and chew the seeds','','fen'],['06:02','pow','Leaf powder drink','1 tsp in a glass of water','','powder']);
-  if(o)t.push(['06:05','oil','Oil session','Massage 3 min, then wait 30 min',f.oil?'Oil catch-up':'Oil','oil']);
-  if(k)t.push(['06:30','bath','Ketoconazole wash','Leave on the scalp 3 to 5 min',f.keto?'Keto catch-up':'Ketoconazole','keto']);
-  else if(o)t.push(['06:35','bath','Bath and shampoo','Wash twice to remove the oil','','wash']);
-  else if(w)t.push(['06:30','bath','Bath and shampoo',f.wash?'Catch-up wash. One mild wash, rinse for 2 min':'One mild wash, rinse for 2 min',f.wash?'Catch-up wash':'','wash']);
-  else t.push(['06:30','bath','Bath, no shampoo','Keep the hair dry']);
-  if(!noAm)t.push(['06:50','sm','Serum','After bath, on a towel-dried scalp','','serum']);
-  t.push(['07:00','bf','Breakfast','Include protein'],['07:05','seed','Seeds with breakfast','1 handful, or 1 tbsp flax or chia','','seeds'],['13:25','lu','Lunch','Include protein'],['16:00','tea','Green tea','No sugar, an hour away from meals','','tea'],['19:30','din','Dinner','Include protein']);
+  t.push(['06:02','fen','Fenugreek water','Drink it and chew the seeds','','fen'],['06:05','pow','Leaf powder drink','1 tsp in a glass of water','','powder']);
+  if(o)t.push(['06:08','oil','Oil session','Massage 3 min, then wait 30 min',f.oil?'Oil catch-up':'Oil','oil']);
+  if(k)t.push(['06:35','bath','Ketoconazole wash','Leave on the scalp 3 to 5 min',f.keto?'Keto catch-up':'Ketoconazole','keto']);
+  else if(o)t.push(['06:40','bath','Bath and shampoo','Wash twice to remove the oil','','wash']);
+  else if(w)t.push(['06:35','bath','Bath and shampoo',f.wash?'Catch-up wash. One mild wash, rinse for 2 min':'One mild wash, rinse for 2 min',f.wash?'Catch-up wash':'','wash']);
+  else t.push(['06:35','bath','Bath, no shampoo','Keep the hair dry']);
+  if(!noAm)t.push(['06:55','sm','Serum','After bath, on a towel-dried scalp','','serum']);
+  t.push(['07:05','bf','Breakfast','Include protein'],['07:10','seed','Seeds with breakfast','1 handful, or 1 tbsp flax or chia','','seeds'],['13:25','lu','Lunch','Include protein'],['16:00','tea','Green tea','No sugar, an hour away from meals','','tea'],['19:30','din','Dinner','Include protein']);
   if(r)t.push(['20:00','roll','Dermaroller 0.5 mm','Clean roller, light pressure, 3 to 5 min',f.roll?'Roller catch-up':'Roller','roller']);
   else t.push(['21:00','mas','Scalp massage','5 minutes, fingertips only','','massage'],['21:10','sn','Serum','Before bed','','serum']);
   t.push(['21:30','soak','Soak fenugreek','For tomorrow morning','','fen'],['22:00','bed','Lights out','Aim for 7 to 8 hours of sleep']);
   t.forEach(x=>{if(LEARN[x[1]])x[0]=LEARN[x[1]]});
-  [['fen','pow',2],['mas','sn',10]].forEach(([p,q,g])=>{const A=t.find(x=>x[1]==p),B=t.find(x=>x[1]==q);if(A&&B&&B[0]<=A[0])B[0]=hh(tmin(A)+g)});
+  const wMin=s==TODAY()?get('wakeMin:'+s,null):null;
+  if(wMin!=null){
+    const morningIds=['hyd','brsh','rest','scan','fen','pow','oil','bath','sm','bf','seed'];
+    const shift=wMin-345;
+    if(shift>0){
+      t.forEach(x=>{
+        if(morningIds.includes(x[1])){
+          const nm=Math.min(780,tmin(x)+shift);
+          x[0]=hh(nm);
+        }
+      });
+    }
+  }
+  [['hyd','brsh',4],['brsh','rest',4],['rest','fen',5],['fen','pow',3],['mas','sn',10]].forEach(([p,q,g])=>{const A=t.find(x=>x[1]==p),B=t.find(x=>x[1]==q);if(A&&B&&B[0]<=A[0])B[0]=hh(tmin(A)+g)});
   return t.sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:0);
 }
 function completion(s){const d=dayOf(s);if(!d)return 0;const T=tasks(d,s),D=get('done:'+s,[]);return T.filter(x=>D.includes(x[1])).length/T.length}
@@ -110,7 +138,8 @@ function vPlan(){
     const S={now:[],over:[],later:[],done:[],skip:[]};
     T.forEach(x=>{const k=D.includes(x[1])?'done':K.includes(x[1])?'skip':!isT?'later':m>=tmin(x)+(x[1]=='bed'?150:60)?'over':m>=tmin(x)-15?'now':'later';S[k].push(x)});
     const nx=isT?(S.now[0]||S.over[0]||S.later[0]):open[0],[msg,mood]=say(t,nx,d,open,T,S),pr=party;party=0;
-    const row=(x,mode)=>{const c=D.includes(x[1]),k=K.includes(x[1]),lk=!isT||m<tmin(x)-30,nd=x[1]=='bath'&&x[4]&&x[4].indexOf('Keto')==0?'keto':NEED[x[1]],miss=nd&&H[nd]===false;return `<li><label class="t ${c?'ok':''} ${k?'sk':''}"><input type="checkbox" data-a="chk" data-id="${x[1]}" ${c?'checked':''} ${lk&&!c?'disabled':''}>${CK}<span class="tx"><b>${x[2]}${x[4]?`<span class="tag">${x[4]}</span>`:''}${k?'<span class="tag">Skipped</span>':''}${miss?'<span class="tag buy">Buy first</span>':''}</b><small>${x[3]}${lk&&isT&&!c?' (opens at '+hm(hh(tmin(x)-30))+')':''}</small></span><span class="tm">${hm(x[0])}</span>${x[5]?`<button class="q" data-a="guide" data-g="${x[5]}" aria-label="How to do it">?</button>`:''}</label>${mode=='over'?`<div class="ask"><span>Did you do this?</span><button class="mini" data-a="mark" data-id="${x[1]}">Yes</button><button class="mini quiet" data-a="skip" data-id="${x[1]}">Skip</button></div>`:''}</li>`};
+    const TASK_IMG={tea:'01',roll:'02',oil:'03',bath:'04',sm:'07',sn:'07',fen:'08',pow:'09',seed:'11',mas:'06',scan:'02'};
+    const row=(x,mode)=>{const c=D.includes(x[1]),k=K.includes(x[1]),lk=!isT||(x[1]!='wk'&&x[1]!='bed'&&m<tmin(x)-30),nd=x[1]=='bath'&&x[4]&&x[4].indexOf('Keto')==0?'keto':NEED[x[1]],miss=nd&&H[nd]===false,ti=(x[4]&&x[4].indexOf('Keto')==0)?'05':TASK_IMG[x[1]];return `<li><label class="t ${c?'ok':''} ${k?'sk':''}"><input type="checkbox" data-a="chk" data-id="${x[1]}" ${c?'checked':''} ${lk&&!c?'disabled':''}>${CK}${ti?`<img class="th" src="img/${ti}.jpg" alt="" onerror="this.remove()">`:''}<span class="tx"><b>${x[2]}${x[4]?`<span class="tag">${x[4]}</span>`:''}${k?'<span class="tag">Skipped</span>':''}${miss?'<span class="tag buy">Buy first</span>':''}</b><small>${x[3]}${lk&&isT&&!c?' (opens at '+hm(hh(tmin(x)-30))+')':''}</small></span><span class="tm">${hm(x[0])}</span>${x[5]?`<button class="q" data-a="guide" data-g="${x[5]}" aria-label="How to do it">?</button>`:''}</label>${mode=='over'?`<div class="ask"><span>Did you do this?</span><button class="mini" data-a="mark" data-id="${x[1]}">Yes</button><button class="mini quiet" data-a="skip" data-id="${x[1]}">Skip</button></div>`:''}</li>`};
     const sec=(h,sub,arr,mode)=>arr.length?`<div class="sec" style="margin-top:16px"><h2>${h}</h2>${sub?`<p class="note" style="margin:-4px 2px 8px">${sub}</p>`:''}<ul class="card">${arr.map(x=>row(x,mode)).join('')}</ul></div>`:'';
     let lists;
     if(isT)lists=sec('Now','Due now, or within 15 minutes',S.now,'now')+sec('Check in','These are past their time. Did you do them?',S.over,'over')+sec('Coming up','',S.later,'later')+sec('Done','',[...S.done,...S.skip],'done');
@@ -122,7 +151,7 @@ function vPlan(){
     ${lists}
     ${rm.length?`<div class="sec"><h2>Roadmap</h2><ul class="card">${rm.map(x=>`<li class="rm"><div class="dt ${x[3]?'hot':''}"><b>${parse(x[0]).getDate()}</b><small>${fmt(x[0],{month:'short'})}</small></div><div><b>${x[1]}</b><span>${x[2]}</span></div></li>`).join('')}</ul></div>`:''}`;
   }
-  return `<div class="hd"><div class="row"><button class="ttl" data-a="calopen" data-mode="sel"><h1>${sel==t?'Today, ':''}${fmt(sel,{month:'short',day:'numeric'})}</h1><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><span class="flame"><svg viewBox="0 0 24 24"><path d="M12 2c1 3.5 6 5.5 6 11a6 6 0 0 1-12 0c0-2.5 1.2-4 2.5-5 0 2 1 3 2 3 0-3-1-5 1.5-9z"/></svg>${streak()}</span></div>
+  return `<div class="hd"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="ttl" data-a="calopen" data-mode="sel"><h1 style="font-size:1.45rem;white-space:nowrap">${sel==t?'Today, ':''}${fmt(sel,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</h1><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><span class="flame"><svg viewBox="0 0 24 24"><path d="M12 2c1 3.5 6 5.5 6 11a6 6 0 0 1-12 0c0-2.5 1.2-4 2.5-5 0 2 1 3 2 3 0-3-1-5 1.5-9z"/></svg>${streak()}</span></div>
   <div class="wkw"><button class="arr" data-a="shift" data-n="-7" aria-label="Previous week">‹</button><div class="wk">${pills}</div><button class="arr" data-a="shift" data-n="7" aria-label="Next week">›</button></div></div><div class="sheet">${body}</div>`;
 }
 const LH=()=>[['Start here',[['how','How this app works','Use it every day in 5 steps']]],
@@ -247,14 +276,14 @@ function vAnalysis(){
 }
 
 const NUM={tea:'01',roller:'02',oil:'03',wash:'04',keto:'05',massage:'06',serum:'07',fen:'08',powder:'09',rwater:'10',seeds:'11'};
-const NUMS={tea:'01',roller:'02',oil:'03',mild:'04',keto:'05',mass:'06',serum:'07',fen:'08',pow:'09',rose:'10',seeds:'11',alc:'12'};
+const NUMS={tea:'01',roller:'02',oil:'03',pso:'03',vite:'03',mild:'04',keto:'05',mass:'06',cup:'06',serum:'07',fen:'08',pow:'09',rose:'10',seeds:'11',prot:'11',test:'12',alc:'12'};
 const REASONS=['No time','Forgot','Do not have it','Not feeling well','Travelling','Did not want to'];
 const WT={roll:3,bath:2,oil:2,bed:2,sm:1,sn:1,fen:1,pow:1,seed:1,tea:1,mas:1,soak:1,scan:1};
 const wt=x=>x[1]=='bath'&&x[4]&&x[4].indexOf('Keto')==0?3:(WT[x[1]]!=null?WT[x[1]]:0);
 const isPaused=s=>{const p=get('pause',null);return !!p&&s>=p.a&&s<=p.b};
 const grade=s=>s==null?'No data yet':s<40?'Getting started':s<70?'Building the habit':s<90?'Strong':'Elite';
 function pauseBanner(){const p=get('pause',null),t=TODAY();if(!p||t<p.a||t>p.b)return '';return `<div class="warn" style="margin-bottom:16px">Paused until ${fmt(p.b,{day:'numeric',month:'short'})}. Your streak is safe. <button class="mini" data-a="resume" style="margin-left:8px">Resume now</button></div>`}
-function canTick(id,day){if(day!=TODAY())return false;const x=tasks(dayOf(day),day).find(t=>t[1]==id);return !!x&&mins()>=tmin(x)-30}
+function canTick(id,day){if(day!=TODAY())return false;if(id=='wk'||id=='bed')return true;const x=tasks(dayOf(day),day).find(t=>t[1]==id);return !!x&&mins()>=tmin(x)-30}
 function vAsk(){
   if(!ask)return '';
   const x=tasks(dayOf(ask.day),ask.day).find(t=>t[1]==ask.id);
