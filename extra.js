@@ -90,6 +90,8 @@ const MENU={bf:[['Idli 3 + sambar + chutney',11,1,1],['Egg bhurji 2 + 2 roti',18
 mid:SNK,eve:SNK,
 lu:[['Rice + dal + curd + sabzi',20,1,1],['Rice + sambar + 2 eggs',22,0,1],['3 roti + rajma + curd',26,1,1],['Rice + chicken curry 100 g + salad',35,0,2],['Rice + chana curry + curd',26,1,1],['Soya chunk pulao + raita',25,1,1],['Rice + fish curry + greens',24,0,2]],
 din:[['2 roti + dal + sabzi',16,1,1],['2 roti + soya curry',22,1,1],['2 roti + egg curry (2 eggs)',18,0,1],['2 roti + chicken 100 g + sabzi',37,0,2],['2 roti + paneer bhurji 100 g',24,1,2],['Fish fry 100 g + roti + dal',32,0,2],['Khichdi + curd',16,1,1]]};
+const EMO={sattu:'🥣',soya:'🫘',pnut:'🥜',chana:'🫘',masoor:'🍲',moong:'🍲',toor:'🍲',rajma:'🫘',egg:'🥚',milk:'🥛',curd:'🥣',paneer:'🧀',chk:'🍗',fish:'🐟',tofu:'🧈',oats:'🥣',roti:'🫓',rice:'🍚',pump:'🌰',alm:'🌰'};
+const ph=id=>`<span class="fth"><b>${EMO[id]||'🍽'}</b><img src="img/${id}.jpg" alt="" onerror="this.remove()"></span>`;
 const tg=()=>Math.round(get('wtkg',60)*1.2),wGoal=()=>Math.round(get('wtkg',60)*35/250);
 const wdOf=day=>parse(day).getDay();
 function planOf(day){const dw=get('dw',null);if(!dw)return null;return dw[wdOf(day)]||null}
@@ -123,7 +125,7 @@ const WHY={r1:['Forgot',10],r2:['No time',60],r3:['Too tired',30],r4:['Ran out',
 function recWhy(day,id,r){const k='why:'+day,o=get(k,{});o[id]={r,t:Date.now()};set(k,o)}
 /* ===== NOTIFICATIONS ===== */
 async function pend(){try{const p=(await LN.getPending()).notifications.filter(n=>n.id<900000||n.id==999990),ts=p.map(n=>n.schedule&&n.schedule.at?new Date(n.schedule.at).getTime():0).filter(Boolean).sort();S.pend=p.length;S.next=ts[0]||0}catch(e){}}
-async function stat(){if(!LN)return;try{S.n=(await LN.checkPermissions()).display}catch(e){}try{S.e=(await LN.checkExactNotificationSetting()).exact_alarm}catch(e){}try{S.b=(await SLG.batteryState()).ok?'on':'off'}catch(e){}await syncAuto();await pend()}
+async function stat(){if(!LN)return;const a=await run('notif status',()=>LN.checkPermissions());if(a)S.n=a.display;const b=await run('exact status',()=>LN.checkExactNotificationSetting());if(b)S.e=b.exact_alarm;if(SLG){const c=await run('battery status',()=>SLG.batteryState());if(c)S.b=c.ok?'on':'off'}await syncAuto();await pend()}
 async function sched(){if(!LN||busy||S.n=='denied')return;busy=1;
  try{const p=await LN.getPending(),old=p.notifications.filter(n=>n.id<900000).map(n=>({id:n.id}));if(old.length)await LN.cancel({notifications:old});
   const now=Date.now(),t=TODAY(),sp=SP(),L=[];
@@ -145,6 +147,8 @@ async function sched(){if(!LN||busy||S.n=='denied')return;busy=1;
   S.err='';for(let i=0;i<L.length;i+=12){try{await LN.schedule({notifications:L.slice(i,i+12)})}catch(e){S.err=String(e&&e.message||e).slice(0,140)}}
   await pend()}catch(e){S.err=String(e&&e.message||e).slice(0,140)}
  busy=0}
+const DG=[];function dg(a,v){DG.push(a+': '+v);if(DG.length>9)DG.shift();S.diag=DG.join('\n')}
+async function run(a,f){try{const r=await f();dg(a,'ok '+(r===undefined?'':JSON.stringify(r).slice(0,70)));return r}catch(e){dg(a,'FAIL '+(e&&e.message||e));return null}}
 function testNote(){if(!LN)return;LN.schedule({notifications:[{id:999990,title:'Test reminder',body:'Close the app now. If this shows with the app closed, reminders work.',schedule:{at:new Date(Date.now()+6e4),allowWhileIdle:true},actionTypeId:'TASK',channelId:'hl',extra:{k:'x'}}]}).then(pend).catch(e=>{S.err=String(e&&e.message||e).slice(0,140)})}
 function later(n,m,body){if(!LN)return;LN.schedule({notifications:[{id:900000+Math.floor(Math.random()*90000),title:n.title||'Reminder',body:body||('Reminder: '+(n.body||'')),schedule:{at:new Date(Date.now()+m*6e4),allowWhileIdle:true},actionTypeId:n.actionTypeId,channelId:'hl',extra:n.extra||{}}]}).catch(()=>{})}
 function askWhy(x){if(!LN)return;LN.schedule({notifications:[{id:900000+Math.floor(Math.random()*90000),title:'Why not '+(x.nm||'this task')+'?',body:'Pick one so I can reschedule it smartly',schedule:{at:new Date(Date.now()+2500),allowWhileIdle:true},actionTypeId:'WHY',channelId:'hl',extra:{k:'why',id:x.id,day:x.day,nm:x.nm}}]}).catch(()=>{})}
@@ -157,17 +161,13 @@ function onAct(a){const n=a.notification||{},x=n.extra||{},y=a.actionId=='yes',n
  else if(x.k=='med'){if(y){tab='life';lp='med'}else if(no)later(n,30)}
  else if(x.k=='meal'){if(y)ate(x.slot,day,1);else if(no)ate(x.slot,day,0)}
  render();sched()}
-async function init(){if(!LN)return;
- try{await LN.createChannel({id:'hl',name:'Routine reminders',description:'Tasks, sleep and wake checks',importance:5,visibility:1,vibration:true});
-  await LN.registerActionTypes({types:[
-   {id:'TASK',actions:[{id:'yes',title:'Yes, done'},{id:'no',title:'No'}]},
-   {id:'WAKE',actions:[{id:'yes',title:'I am awake'},{id:'no',title:'Not yet'}]},
-   {id:'BED',actions:[{id:'yes',title:'I am going to bed'},{id:'no',title:'Later'}]},
-   {id:'MED',actions:[{id:'yes',title:'Start now'},{id:'no',title:'Later'}]},
-   {id:'MEAL',actions:[{id:'yes',title:'Ate it'},{id:'no',title:'Skipped'}]},
-   {id:'WHY',actions:[{id:'r1',title:'Forgot'},{id:'r2',title:'No time'},{id:'r3',title:'Too tired'}]}]});
-  await LN.addListener('localNotificationActionPerformed',onAct);
-  const p=await LN.checkPermissions();if(p.display=='prompt'||p.display=='prompt-with-rationale')await LN.requestPermissions()}catch(e){}
+const AT=[{id:'TASK',actions:[{id:'yes',title:'Yes, done'},{id:'no',title:'No'}]},{id:'WAKE',actions:[{id:'yes',title:'I am awake'},{id:'no',title:'Not yet'}]},{id:'BED',actions:[{id:'yes',title:'I am going to bed'},{id:'no',title:'Later'}]},{id:'MED',actions:[{id:'yes',title:'Start now'},{id:'no',title:'Later'}]},{id:'MEAL',actions:[{id:'yes',title:'Ate it'},{id:'no',title:'Skipped'}]},{id:'WHY',actions:[{id:'r1',title:'Forgot'},{id:'r2',title:'No time'},{id:'r3',title:'Too tired'}]}];
+async function init(){dg('app','native='+nat+' LN='+(LN?'yes':'NO')+' SL='+(SLG?'yes':'NO'));if(!LN){render();return}
+ await run('channel',()=>LN.createChannel({id:'hl',name:'Routine reminders',description:'Tasks, sleep and wake checks',importance:5,visibility:1,vibration:true}));
+ await run('actions',()=>LN.registerActionTypes({types:AT}));
+ await run('listener',()=>LN.addListener('localNotificationActionPerformed',onAct));
+ const p=await run('perm check',()=>LN.checkPermissions());
+ if(p&&(p.display=='prompt'||p.display=='prompt-with-rationale'))await run('perm ask',()=>LN.requestPermissions());
  await stat();sched();render()}
 /* ===== BACKUP ===== */
 function backupText(){const o={};for(let i=0;i<localStorage.length;i++){const n=localStorage.key(i);if(!n.startsWith('scan:'))o[n]=localStorage.getItem(n)}return JSON.stringify(o)}
@@ -205,7 +205,7 @@ function setup(){if(!nat)return sec('Setup','<div class="warn">Install the APK o
  return sec('Setup',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Run in background (battery)',S.b=='on','batt')+r('Phone screen data for sleep',S.u=='on','usage')
  +`<p class="txt"><small>Scheduled reminders: <b>${S.pend}</b>${S.next?'. Next at '+new Date(S.next).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):''}${S.err?'<br>Error: '+E(S.err):''}</small></p>`
  +'<div class="row" style="gap:8px"><button class="ghost" data-x="resched">Reschedule now</button><button class="ghost" data-x="testn">Test in 1 min</button></div><button class="ghost" data-x="appset">Open app settings</button>'
- +'<p class="note">Vivo needs all of these or it kills reminders when the app is closed: 1) Run in background above: Allow. 2) Settings, Apps, Autostart: Hair Loop on. 3) Settings, Battery, Background power consumption: Hair Loop, Allow. 4) Open recent apps, pull down or long press the Hair Loop card, tap Lock. 5) Never swipe Hair Loop away. 6) App notifications: allow all, show on lock screen.</p>'))}
+ +'<pre class="note" style="white-space:pre-wrap;font-size:.7rem">'+E(S.diag||'')+'</pre><p class="note">Vivo needs all of these or it kills reminders when the app is closed: 1) Run in background above: Allow. 2) Settings, Apps, Autostart: Hair Loop on. 3) Settings, Battery, Background power consumption: Hair Loop, Allow. 4) Open recent apps, pull down or long press the Hair Loop card, tap Lock. 5) Never swipe Hair Loop away. 6) App notifications: allow all, show on lock screen.</p>'))}
 function vHome(){const {it,sc}=lifeScore(),I=sleepInfo(),al=advice(I).slice(0,2),le=get('lastexp',0),dd=le?Math.floor((Date.now()-le)/864e5):null;
  if(dd==null||dd>=7)al.push(dd==null?'You have never exported a backup. Open Data and export one, so reinstalling never loses your history.':`Last backup was ${dd} days ago. Export a fresh one in Data.`);
  return card(`<small>Life score today</small><div style="font-size:2.6rem;font-weight:700;line-height:1.1">${sc}</div>${it.map(x=>bar(x[0],x[1]||0,x[2])).join('')}`)+sec('Smart timing',card(tl()))+sec('Heads up',card(al.map(tx).join('')))+setup()}
@@ -258,7 +258,7 @@ function vDiet(){const t=TODAY(),o=get('diet:'+t,{}),p=prot(t),g=tg(),pf=get('dp
   +sec('Auto fill',card(`<small>Eating style</small>${chips([['veg','Veg'],['egg','Veg + egg'],['nv','Non-veg']],pf.v,'pv')}<small>Budget</small>${chips([[1,'Low'],[2,'Medium'],[3,'Any']],pf.b,'pb')}<button class="cta" data-x="auto">Fill the week for me</button><p class="note">Then change any meal above. Reminders show your planned meal.</p>`))}
  if(dp=='prot'){let F=FOODS.filter(f=>pr.f=='all'||(pr.f=='veg'?f[5]:!f[5])).map(f=>({f,c:f[4]/f[3]*10}));F.sort((a,b)=>pr.o=='bud'?a.c-b.c:b.f[3]-a.f[3]);
   B=chips([['all','All'],['veg','Veg'],['nv','Non-veg']],pr.f,'pf')+chips([['bud','Cheapest protein'],['pro','Most protein']],pr.o,'po')
-  +`<ul class="card">${F.map((r,i)=>`<li class="pad"><div class="row"><b>${r.f[1]}${i<3&&pr.o=='bud'?' (best value)':''}</b><span>${r.f[3]} g</span></div><small>${r.f[2]}. About Rs ${r.f[4]}. Rs ${r.c.toFixed(1)} per 10 g protein. ${r.f[6]}</small></li>`).join('')}</ul><p class="note">Prices are rough Indian averages and vary by city.</p>`}
+  +`<ul class="card">${F.map((r,i)=>`<li class="pad"><div class="row"><span class="frow">${ph(r.f[0])}<b>${r.f[1]}${i<3&&pr.o=='bud'?' (best value)':''}</b></span><span>${r.f[3]} g</span></div><small>${r.f[2]}. About Rs ${r.f[4]}. Rs ${r.c.toFixed(1)} per 10 g protein. ${r.f[6]}</small></li>`).join('')}</ul><p class="note">Prices are rough Indian averages and vary by city.</p>`}
  if(dp=='veg')B=`<ul class="card">${VEG.map(v=>`<li class="pad"><div class="row"><b>${v[0]}</b><small>${v[1]} g protein / 100 g</small></div><small>${v[2]}</small></li>`).join('')}</ul>`+sec('Hair nutrients',`<ul class="card">${NUTR.map(c=>`<li class="pad"><b>${c[0]}</b><br><small>${c[1]}</small></li>`).join('')}</ul><p class="note">Take supplements only after a blood test and your doctor's advice.</p>`);
  if(dp=='combo')B=`<ul class="card">${COMBOS.map(c=>`<li class="pad"><div class="row"><b>${c[0]}</b><small>${c[2]}</small></div><small>${c[1]}</small></li>`).join('')}</ul>`;
  return head+B+'</div>'}
@@ -281,11 +281,11 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-x]');if(!a
  if(x=='expcopy'){bk=backupText();set('lastexp',Date.now())}
  if(x=='expshare'){bk=backupText();set('lastexp',Date.now());try{const f=new File([bk],'hair-loop-backup.json',{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'Hair Loop backup'}).catch(()=>{});else navigator.share?navigator.share({title:'Hair Loop backup',text:bk}).catch(()=>{}):0}catch(err){}}
  if(x=='impm')msg=doImport($('#impt').value,'merge'); if(x=='impr')msg=doImport($('#impt').value,'replace');
- if(x=='perm'&&LN)LN.requestPermissions().then(stat).then(()=>{sched();render()});
- if(x=='exact'&&LN)LN.changeExactNotificationSetting().then(stat).then(()=>{sched();render()});
- if(x=='usage'&&SLG)SLG.openSettings();
- if(x=='batt'&&SLG)SLG.allowBattery().then(()=>setTimeout(()=>stat().then(render),1500)).catch(()=>{});
- if(x=='appset'&&SLG)SLG.appSettings();
+ if(x=='perm'){(LN?run('perm ask',()=>LN.requestPermissions()):Promise.resolve(dg('perm','LN missing'))).then(stat).then(()=>{sched();render()})}
+ if(x=='exact'){(LN?run('exact',()=>LN.changeExactNotificationSetting()):Promise.resolve(dg('exact','LN missing'))).then(stat).then(()=>{sched();render()})}
+ if(x=='usage'){SLG?run('usage',()=>SLG.openSettings()).then(()=>render()):dg('usage','ScreenLog plugin missing')}
+ if(x=='batt'){SLG?run('battery',()=>SLG.allowBattery()).then(()=>setTimeout(()=>stat().then(render),1500)):dg('battery','ScreenLog plugin missing')}
+ if(x=='appset'){SLG?run('appsettings',()=>SLG.appSettings()):dg('appsettings','ScreenLog plugin missing')}
  if(x=='testn')testNote();
  if(x=='resched'){S.err='';sched()}
  render();if(x=='expcopy'||x=='expshare'){const b=$('#bkt');if(b){b.focus();b.select()}}});
@@ -307,3 +307,139 @@ init();
 
 }catch(e){showErr('start',e)}
 })();
+
+/* ===================== UI LAYER: glass look, side menu, fairy guide, animations ===================== */
+(()=>{try{
+const CSS=`
+body{background:radial-gradient(800px 520px at 90% -8%,color-mix(in srgb,var(--lav) 30%,transparent),transparent 62%),radial-gradient(620px 520px at -12% 38%,color-mix(in srgb,var(--ok) 14%,transparent),transparent 62%),var(--bg) fixed;padding-bottom:96px!important}
+#tabs{display:none!important}
+.card,.stats>div{background:color-mix(in srgb,var(--s1) 66%,transparent)!important;backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.sheet{background:transparent!important}
+.hd{padding-right:112px!important;position:relative;overflow:hidden}
+.hd::after{content:"";position:absolute;width:220px;height:220px;right:-60px;top:-90px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.35),transparent 65%);animation:xfloat 7s ease-in-out infinite}
+@keyframes xfloat{50%{transform:translate(-22px,18px) scale(1.1)}}
+@keyframes xup{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+#app .sheet>*{animation:xup .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*60ms)}
+button,.lr,.mini,.cta,.op,.sw{transition:transform .16s,filter .16s,box-shadow .2s}
+button:active,.lr:active{transform:scale(.93)}
+.cta{box-shadow:0 8px 22px color-mix(in srgb,var(--lav) 45%,transparent)}
+.xrip{position:fixed;border-radius:50%;pointer-events:none;z-index:90;width:30px;height:30px;margin:-15px 0 0 -15px;background:color-mix(in srgb,var(--lav) 60%,transparent);animation:xr .6s ease-out forwards}
+@keyframes xr{to{transform:scale(7);opacity:0}}
+.xgl{position:fixed;z-index:70;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--on) 55%,transparent);color:var(--lav);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);top:calc(env(safe-area-inset-top) + 14px)}
+#xmenu{right:12px}#xinfo{right:62px;font-weight:800;font-size:1.15rem;font-family:Georgia,serif}
+#xmenu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+#xov{position:fixed;inset:0;z-index:80;background:rgba(5,3,14,.55);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .3s}
+#xov.on{opacity:1;pointer-events:auto}
+#xdr{position:fixed;top:0;right:0;bottom:0;width:min(80vw,320px);z-index:85;padding:calc(env(safe-area-inset-top) + 18px) 16px 18px;background:color-mix(in srgb,var(--s1) 78%,transparent);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border-left:1px solid color-mix(in srgb,var(--ink) 12%,transparent);transform:translateX(105%);transition:transform .38s cubic-bezier(.2,.9,.2,1);overflow:auto}
+#xdr.on{transform:none}
+#xdr h3{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:18px 4px 8px}
+.xi{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:14px;background:transparent;color:var(--ink);font-weight:600;text-align:left;opacity:0;transform:translateX(24px)}
+#xdr.on .xi{animation:xin .4s forwards;animation-delay:calc(var(--k)*45ms + 120ms)}
+@keyframes xin{to{opacity:1;transform:none}}
+.xi svg{width:22px;height:22px;stroke:var(--lav);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.xi.on{background:color-mix(in srgb,var(--lav) 22%,transparent)}
+.xth{display:flex;flex-wrap:wrap;gap:10px;padding:4px}
+.xth button{width:38px;height:38px;border-radius:50%;border:2px solid transparent;padding:0}
+.xth button.on{border-color:var(--lav);transform:scale(1.12)}
+#xfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:70;width:66px;height:66px;border-radius:50%;border:0;padding:0;background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--lav) 70%,#fff),var(--lav));box-shadow:0 10px 30px color-mix(in srgb,var(--lav) 60%,transparent);animation:xbob 3s ease-in-out infinite}
+#xfab::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--lav);animation:xpulse 2.4s infinite}
+@keyframes xbob{50%{transform:translateY(-8px)}}
+@keyframes xpulse{from{transform:scale(.9);opacity:.8}to{transform:scale(1.35);opacity:0}}
+#xsh{position:fixed;left:0;right:0;bottom:0;z-index:95;max-width:560px;margin:auto;padding:18px 18px calc(22px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;background:color-mix(in srgb,var(--s1) 82%,transparent);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);transform:translateY(110%);transition:transform .42s cubic-bezier(.2,.9,.2,1);max-height:78vh;overflow:auto}
+#xsh.on{transform:none}
+#xsh h2{font-size:1.2rem;margin-bottom:6px}#xsh .st{display:flex;gap:12px;align-items:flex-start;margin:12px 0;animation:xup .5s both}
+#xsh .st i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--lav);color:var(--on);font-style:normal;font-weight:800}
+.xfw{width:100%}.xfw .wl{transform-origin:50% 60%;animation:xwing .35s ease-in-out infinite alternate}.xfw .wr{transform-origin:50% 60%;animation:xwing .35s ease-in-out infinite alternate-reverse}
+@keyframes xwing{to{transform:rotate(14deg) scaleX(.85)}}
+.xfw .bl{animation:xblink 4s infinite}@keyframes xblink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+.mb .xfw{animation:xbob 3.2s ease-in-out infinite}
+.gclk{display:flex;align-items:center;gap:16px;padding:14px 16px;margin-bottom:14px}
+.gclk .dg b{font-size:2rem;font-weight:800;letter-spacing:-.02em}.gclk .dg small{display:block;color:var(--mut)}
+.gclk svg{width:104px;height:104px;flex:none}
+.xp{position:fixed;z-index:99;width:9px;height:9px;border-radius:2px;pointer-events:none;animation:xpart .9s cubic-bezier(.1,.8,.3,1) forwards}
+@keyframes xpart{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+.xpop{position:fixed;z-index:99;left:50%;top:38%;transform:translate(-50%,-50%);font-weight:800;font-size:1.7rem;color:var(--lav);text-shadow:0 4px 20px rgba(0,0,0,.4);pointer-events:none;animation:xpopa 1.3s forwards}
+@keyframes xpopa{0%{transform:translate(-50%,-30%) scale(.4);opacity:0}25%{transform:translate(-50%,-50%) scale(1.15);opacity:1}100%{transform:translate(-50%,-120%) scale(1);opacity:0}}
+.xrk{position:fixed;z-index:98;font-size:2.4rem;pointer-events:none;transform-origin:50% 50%}
+.flame.xhit{animation:xhit .6s}@keyframes xhit{30%{transform:scale(1.35) rotate(-6deg)}60%{transform:scale(.95) rotate(4deg)}}
+.fth{position:relative;display:inline-grid;place-items:center;width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--lav) 18%,transparent);overflow:hidden;font-size:1.4rem;flex:none}
+.fth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frow{display:flex;align-items:center;gap:10px}
+`;
+const st=document.createElement('style');st.id='xcss';st.textContent=CSS;document.head.appendChild(st);
+
+/* more glass themes (same shape as the built-in ones) */
+const NT=[['Aurora glass',1,'#0a1124','#131d3a','#1b2850','#2a3b6e','#e8f1ff','#93a6d3','#7cc4ff','#06122a','#6ee7b7','#fbbf77','Manrope'],
+['Rose quartz',1,'#1a0c18','#2a1426','#371b33','#4d2845','#ffeaf6','#c79bb9','#ff8fcf','#2a0b22','#7fe3b0','#ffc27a','Manrope'],
+['Mint frost',0,'#eaf7f2','#ffffff','#dff1ea','#c9e4da','#0e2a22','#5d7f73','#2fb98a','#ffffff','#1f9d6e','#d98a1f','Manrope'],
+['Sunset',1,'#1c0f0a','#2c1710','#3a2016','#563022','#fff1e6','#d1a58b','#ff9a5c','#2a1006','#8be0a4','#ffd166','Manrope'],
+['Midnight gold',1,'#08080c','#14141c','#1d1d28','#2e2e3e','#f6f1e4','#a79f8c','#e6c36a','#171204','#7ad9a8','#f0b35b','Manrope']];
+if(typeof TH!='undefined')NT.forEach(t=>{if(!TH.some(x=>x[0]==t[0]))TH.push(t)});
+
+const NAV=[['plan','Plan','M4 5h16v15H4zM4 10h16M9 3v4M15 3v4M9 15l2 2 4-4'],['sleep','Sleep','M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z'],['diet','Diet','M12 7c-2-2-6-1-6 4 0 4 3 8 6 8s6-4 6-8c0-5-4-6-6-4zM12 7c0-2 1-3 3-4'],['learn','Learn','M12 7c-2-2-5-2-8-2v13c3 0 6 0 8 2 2-2 5-2 8-2V5c-3 0-6 0-8 2zM12 7v13'],['shop','Shop','M5 7h14l-1.5 11a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7zM9 7a3 3 0 0 1 6 0'],['meds','Meds','M5 15l10-10a3.5 3.5 0 0 1 5 5L10 20a3.5 3.5 0 0 1-5-5zM9.5 9.5l5 5'],['me','Me','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1-4 4-6 8-6s7 2 8 6'],['life','Life','M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z']];
+const GUIDE={
+plan:['Your day','Everything for today, in time order.',['Tap the circle on a task when you finish it.','Tap ? on a task to see the steps.','Swipe days at the top to look ahead.','Tap the fire to see your streak.']],
+sleep:['Sleep','Phone and your taps are compared for accuracy.',['Tap I am going to bed when you lie down.','Tap I am awake in the morning.','Read the sleep coach and tonight plan.','Set your bedtime and wake time.']],
+diet:['Diet','Protein for hair, Indian foods, your week chart.',['Open Week chart and tap Fill the week.','Tap Mark when you eat each meal.','Protein list shows the cheapest protein first.']],
+learn:['Learn','Short guides on hair care.',['Pick a guide.','Read one step at a time.']],
+shop:['Shop','What to buy, so you never miss a step.',['Tick what you already have.','Buy the first items first.']],
+meds:['Meds','Track supplements and medicines.',['Add what you take.','Tick it off daily.']],
+me:['Me','Your score, level and insights.',['Check your streak and routine score.','Open Missed steps to see why.','Change theme from the menu.']],
+life:['Life','Coach, meditation, health, history and backup.',['Coach gives todays advice.','History shows every task time.','Data lets you export and import a backup.']]};
+const ic=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`;
+const FAIRY=(w)=>`<svg class="xfw" viewBox="0 0 100 100" width="${w||60}" height="${w||60}"><defs><radialGradient id="fg" cx="35%" cy="30%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e7dcff"/></radialGradient></defs>
+<g class="wl"><path d="M44 52C18 30 6 44 14 64c8 14 26 6 30-12z" fill="#fff" opacity=".85"/></g><g class="wr"><path d="M56 52c26-22 38-8 30 12-8 14-26 6-30-12z" fill="#fff" opacity=".85"/></g>
+<ellipse cx="50" cy="94" rx="20" ry="4" fill="#0003"/><circle cx="50" cy="56" r="26" fill="url(#fg)"/><path d="M30 42c4-20 36-20 40 0-10-8-30-8-40 0z" fill="#3b2a73"/>
+<path d="M40 22l5-9 5 7 5-7 5 9z" fill="#ffd166"/><g class="bl"><circle cx="41" cy="56" r="4.2" fill="#2a1a55"/><circle cx="59" cy="56" r="4.2" fill="#2a1a55"/></g><circle cx="42.5" cy="54.5" r="1.4" fill="#fff"/><circle cx="60.5" cy="54.5" r="1.4" fill="#fff"/>
+<ellipse cx="34" cy="64" rx="5" ry="3" fill="#ff9fc4" opacity=".7"/><ellipse cx="66" cy="64" rx="5" ry="3" fill="#ff9fc4" opacity=".7"/><path d="M44 66q6 6 12 0" stroke="#2a1a55" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<path d="M76 30l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#ffd166"/></svg>`;
+const $$=(s)=>document.querySelector(s);
+const mk=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
+/* shell */
+const menu=mk(`<button class="xgl" id="xmenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>`),
+ info=mk(`<button class="xgl" id="xinfo" aria-label="About this page">i</button>`),
+ ov=mk('<div id="xov"></div>'),dr=mk('<aside id="xdr"></aside>'),fab=mk(`<button id="xfab" aria-label="Fairy guide">${FAIRY(52)}</button>`),sh=mk('<div id="xsh"></div>');
+[menu,info,ov,dr,fab,sh].forEach(e=>document.body.appendChild(e));
+const cur=()=>(typeof tab!='undefined'?tab:'plan');
+function drawer(){const c=cur(),T=(typeof TH!='undefined')?TH:[],ct=get('theme',0);
+ dr.innerHTML=`<h3>Menu</h3>`+NAV.map((n,i)=>`<button class="xi${n[0]==c?' on':''}" data-t="${n[0]}" style="--k:${i}">${ic(n[2])}${n[1]}</button>`).join('')+`<h3>Theme</h3><div class="xth">${T.map((t,i)=>`<button class="${i==ct?'on':''}" data-a="theme" data-i="${i}" style="background:${t[2]};box-shadow:inset 0 0 0 4px ${t[8]}" aria-label="${t[0]}"></button>`).join('')}</div>`}
+const open=(f)=>{if(f=='dr')drawer();(f=='dr'?dr:sh).classList.add('on');ov.classList.add('on')},close=()=>{dr.classList.remove('on');sh.classList.remove('on');ov.classList.remove('on')};
+function guide(auto){const c=cur(),g=GUIDE[c]||GUIDE.plan;
+ sh.innerHTML=`<div style="display:flex;gap:12px;align-items:center">${FAIRY(56)}<div><h2>${g[0]}</h2><small style="color:var(--mut)">${g[1]}</small></div></div>${g[2].map((t,i)=>`<div class="st" style="animation-delay:${i*90}ms"><i>${i+1}</i><span>${t}</span></div>`).join('')}<button class="cta" style="width:100%;margin-top:6px" data-xf="close">Got it</button>`;open('sh')}
+function fairyNow(){const t=TODAY(),d=dayOf(t),T=d?tasks(d,t):[],D=get('done:'+t,[]),m=mins(),n=T.filter(x=>!D.includes(x[1])&&tmin(x)>=m-20).slice(0,3),g=GUIDE[cur()]||GUIDE.plan;
+ sh.innerHTML=`<div style="display:flex;gap:12px;align-items:center">${FAIRY(60)}<div><h2>What now?</h2><small style="color:var(--mut)">Your fairy picks the next step</small></div></div>`
+ +(n.length?n.map((x,i)=>`<div class="st" style="animation-delay:${i*90}ms"><i>${i+1}</i><span><b>${x[2]}</b> at ${hm(x[0])}<br><small style="color:var(--mut)">${x[3]||''}</small></span><button class="mini" data-xf="done" data-id="${x[1]}" style="margin-left:auto">Done</button></div>`).join(''):`<p style="margin:12px 0">All done for now. Drink water and relax.</p>`)
+ +`<div class="st"><i>?</i><span><b>On this page</b><br><small style="color:var(--mut)">${g[2][0]}</small></span></div><div class="opts"><button class="op" data-xf="go" data-t="sleep">Log sleep</button><button class="op" data-xf="go" data-t="diet">Diet</button><button class="op" data-xf="info">Explain page</button></div>`;open('sh')}
+/* effects */
+function burst(x,y,n){const C=['#ffd166','#7cc4ff','#ff8fcf','#6ee7b7','#b79cf8'];for(let i=0;i<(n||26);i++){const p=document.createElement('i');p.className='xp';p.style.cssText=`left:${x}px;top:${y}px;background:${C[i%5]};--dx:${(Math.random()-.5)*300}px;--dy:${-80-Math.random()*240}px;--r:${Math.random()*720}deg`;document.body.appendChild(p);setTimeout(()=>p.remove(),950)}}
+function pop(t){const p=document.createElement('div');p.className='xpop';p.textContent=t;document.body.appendChild(p);setTimeout(()=>p.remove(),1300)}
+function rocket(el){const r=el.getBoundingClientRect(),tx=r.left+r.width/2,ty=r.top+r.height/2,rk=document.createElement('div');rk.className='xrk';rk.textContent='🚀';document.body.appendChild(rk);
+ const sx=Math.random()*innerWidth*.6,sy=innerHeight+40;rk.animate([{transform:`translate(${sx}px,${sy}px) rotate(-20deg)`},{transform:`translate(${tx-20}px,${ty-20}px) rotate(-30deg) scale(1.2)`}],{duration:850,easing:'cubic-bezier(.5,0,.8,.4)'}).onfinish=()=>{rk.remove();burst(tx,ty,40);el.classList.add('xhit');setTimeout(()=>el.classList.remove('xhit'),700);pop('🔥 '+(typeof streak=='function'?streak():0)+' day streak!')}}
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;const r=document.createElement('i');r.className='xrip';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';document.body.appendChild(r);setTimeout(()=>r.remove(),620)});
+document.addEventListener('click',e=>{const t=e.target;
+ if(t.closest('#xmenu')){open('dr');return}
+ if(t.closest('#xinfo')){guide();return}
+ if(t.closest('#xfab')){fairyNow();return}
+ if(t.closest('#xov')){close();return}
+ const f=t.closest('[data-xf]');if(f){const a=f.dataset.xf;if(a=='close')close();if(a=='info')guide();if(a=='done'){close();markDone(f.dataset.id,TODAY());render()}if(a=='go'){tab=f.dataset.t;close();render()}return}
+ if(t.closest('#xdr [data-t]')){setTimeout(close,120);return}
+ if(t.closest('#xdr [data-a=theme]')){setTimeout(drawer,50);return}
+ const fl=t.closest('.flame');if(fl){rocket(fl)}
+ const tk=t.closest('[data-a=done],[data-a=tick],[data-a=toggle]');if(tk){burst(e.clientX,e.clientY,22);pop(['Nice!','Great job!','Boom!','You did it!'][Math.floor(Math.random()*4)])}});
+const _md=window.markDone;window.markDone=function(i,d){_md(i,d);if(d==TODAY()&&!window.__xq){burst(innerWidth/2,innerHeight/2,18)}};
+/* glass clock (Indian 12 hour) */
+function clockHtml(){return`<div class="card gclk" id="xclk"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="var(--lav)" stroke-width="2" opacity=".5"/>${Array.from({length:12},(_,i)=>`<line x1="50" y1="${i%3?7:5}" x2="50" y2="${i%3?11:13}" stroke="var(--ink)" stroke-width="${i%3?1.2:2.4}" transform="rotate(${i*30} 50 50)" opacity=".8"/>`).join('')}<line id="xh" x1="50" y1="50" x2="50" y2="28" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/><line id="xm" x1="50" y1="50" x2="50" y2="17" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/><line id="xs" x1="50" y1="56" x2="50" y2="13" stroke="var(--lav)" stroke-width="1.2" stroke-linecap="round"/><circle cx="50" cy="50" r="3.2" fill="var(--lav)"/></svg><div class="dg"><b id="xdt">--:--</b><small id="xdd"></small><small id="xgr"></small></div></div>`}
+function tickClk(){const e=$$('#xdt');if(!e)return;const d=new Date(),h=d.getHours(),m=d.getMinutes(),s=d.getSeconds(),h12=h%12||12;
+ e.textContent=`${h12}:${pad(m)}:${pad(s)} ${h<12?'AM':'PM'}`;$$('#xdd').textContent=d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
+ $$('#xgr').textContent=h<5?'Good night':h<12?'Good morning':h<16?'Good afternoon':h<20?'Good evening':'Good night';
+ $$('#xh').setAttribute('transform',`rotate(${(h%12)*30+m/2} 50 50)`);$$('#xm').setAttribute('transform',`rotate(${m*6+s/10} 50 50)`);$$('#xs').setAttribute('transform',`rotate(${s*6} 50 50)`)}
+setInterval(tickClk,1000);
+/* after every render */
+let last='';
+function post(){const c=cur();document.querySelectorAll('#app .sheet').forEach(sh2=>{[...sh2.children].forEach((e,i)=>e.style.setProperty('--i',i))});
+ if(c=='plan'&&!$$('#xclk')){const s=$$('#app .sheet');if(s)s.insertAdjacentHTML('afterbegin',clockHtml())}
+ document.querySelectorAll('.mb').forEach(b=>{if(!b.querySelector('.xfw'))b.innerHTML=FAIRY(86)});tickClk();
+ if(c!=last){last=c;const k='seen:'+c;if(!get(k,0)&&GUIDE[c]){set(k,1);setTimeout(()=>guide(1),500)}}}
+const R=window.render;window.render=function(){R.apply(this,arguments);try{post()}catch(e){console.error(e)}};
+render();
+}catch(e){window.__xerr=(window.__xerr||'')+' [ui: '+(e&&e.message||e)+']';try{const d=document.createElement('div');d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#7a1020;color:#fff;font:12px monospace;padding:8px';d.textContent='Hair Loop UI error: '+window.__xerr;document.body.appendChild(d)}catch(x){}}})();

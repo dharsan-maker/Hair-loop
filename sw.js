@@ -1,4 +1,4 @@
-const C='hair-loop-v14';
+const C='hair-loop-v15';
 const ASSETS=['./','index.html','style.css','content.js','app.js','extra.js','manifest.json','icon.png','icon-192.png','icon-512.png','icon-maskable-512.png','favicon.png'];
 self.addEventListener('install',e=>{
   self.skipWaiting();
