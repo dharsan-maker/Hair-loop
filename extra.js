@@ -1,5 +1,6 @@
 /* Hair Loop extras: Sleep, Diet, Life tabs + smart notifications. */
 (()=>{
+const APP_VERSION='1.1.0';
 const showErr=(w,e)=>{window.__xerr=(window.__xerr||'')+' ['+w+': '+(e&&e.message||e)+']';try{let d=document.getElementById('xerr');if(!d){d=document.createElement('div');d.id='xerr';d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#7a1020;color:#fff;font:12px monospace;padding:8px;max-height:30vh;overflow:auto';document.body.appendChild(d)}d.textContent='Hair Loop error: '+window.__xerr}catch(x){}};
 window.addEventListener('error',e=>showErr('js',e.error||e.message));
 window.addEventListener('unhandledrejection',e=>showErr('promise',e.reason));
@@ -52,7 +53,6 @@ function infer(ev){ev.sort((a,b)=>a.t-b.t);const on=[];let st=null;
    let pre=0;on.forEach(([s,e])=>{const a=Math.max(s,g.b-36e5),b=Math.min(e,g.b);if(b>a)pre+=(b-a)/6e4});
    A[d]={b:g.b,w:g.w,wk:g.n-1,pre:Math.round(pre)}}});
  set('auto',A)}
-async function syncAuto(){if(!SLG)return;try{const g=await SLG.hasAccess();S.u=g.granted?'on':'off';if(g.granted){const r=await SLG.getEvents({since:Date.now()-14*864e5});infer(r.events||[])}}catch(e){}}
 const _md=window.markDone||markDone,_tasks=window.tasks||tasks;
 const doneQ=(id)=>{const t=TODAY(),D=get('done:'+t,[]);if(!D.includes(id))_md(id,t)};
 function bedNow(){const L=get('sleep',[]);if(!(L.length&&!L[L.length-1].w)){L.push({b:Date.now()});set('sleep',L)}set('bedMin:'+TODAY(),mins());doneQ('bed');if(typeof sched=='function')sched()}
@@ -128,7 +128,7 @@ const WHY={r1:['Forgot',10],r2:['No time',60],r3:['Too tired',30],r4:['Ran out',
 function recWhy(day,id,r){const k='why:'+day,o=get(k,{});o[id]={r,t:Date.now()};set(k,o)}
 /* ===== NOTIFICATIONS ===== */
 async function pend(){try{const p=(await LN.getPending()).notifications.filter(n=>n.id<900000||n.id==999990),ts=p.map(n=>n.schedule&&n.schedule.at?new Date(n.schedule.at).getTime():0).filter(Boolean).sort();S.pend=p.length;S.next=ts[0]||0}catch(e){}}
-async function stat(){if(!LN)return;const a=await run('notif status',()=>LN.checkPermissions());if(a)S.n=a.display;const b=await run('exact status',()=>LN.checkExactNotificationSetting());if(b)S.e=b.exact_alarm;if(SLG){const c=await run('battery status',()=>SLG.batteryState());if(c)S.b=c.ok?'on':'off'}await syncAuto();await pend()}
+async function stat(){if(!LN)return;const a=await run('notif status',()=>LN.checkPermissions());if(a)S.n=a.display;const b=await run('exact status',()=>LN.checkExactNotificationSetting());if(b)S.e=b.exact_alarm;if(SLG){const c=await run('battery status',()=>SLG.batteryState());if(c)S.b=c.ok?'on':'off'}await pend()}
 async function sched(){if(!LN||busy||S.n=='denied')return;busy=1;
  try{const p=await LN.getPending(),old=p.notifications.filter(n=>n.id<900000).map(n=>({id:n.id}));if(old.length)await LN.cancel({notifications:old});
   const now=Date.now(),t=TODAY(),sp=SP(),L=[];
@@ -169,7 +169,10 @@ function onAct(a){const n=a.notification||{},x=n.extra||{},y=a.actionId=='yes',n
  else if(x.k=='med'){if(y){tab='life';lp='med'}else if(no)later(n,30)}
  else if(x.k=='meal'){if(y)ate(x.slot,day,1);else if(no)ate(x.slot,day,0)}
  render();sched()}
-const AT=[{id:'TASK',actions:[{id:'yes',title:'Yes, done'},{id:'no',title:'No'}]},{id:'WAKE',actions:[{id:'yes',title:'I am awake'},{id:'no',title:'Not yet'}]},{id:'BED',actions:[{id:'yes',title:'I am going to bed'},{id:'no',title:'Later'}]},{id:'MED',actions:[{id:'yes',title:'Start now'},{id:'no',title:'Later'}]},{id:'MEAL',actions:[{id:'yes',title:'Ate it'},{id:'no',title:'Skipped'}]},{id:'WHY',actions:[{id:'r1',title:'Forgot'},{id:'r2',title:'No time'},{id:'r3',title:'Too tired'}]}];
+/* foreground:false on every action = tapping the button resolves it
+   right there on the notification/lock-screen, like answering or
+   declining a call — the app is never brought to the front. */
+const AT=[{id:'TASK',actions:[{id:'yes',title:'Yes, done',foreground:false},{id:'no',title:'No',foreground:false}]},{id:'WAKE',actions:[{id:'yes',title:'I am awake',foreground:false},{id:'no',title:'Not yet',foreground:false}]},{id:'BED',actions:[{id:'yes',title:'I am going to bed',foreground:false},{id:'no',title:'Later',foreground:false}]},{id:'MED',actions:[{id:'yes',title:'Start now',foreground:false},{id:'no',title:'Later',foreground:false}]},{id:'MEAL',actions:[{id:'yes',title:'Ate it',foreground:false},{id:'no',title:'Skipped',foreground:false}]},{id:'WHY',actions:[{id:'r1',title:'Forgot',foreground:false},{id:'r2',title:'No time',foreground:false},{id:'r3',title:'Too tired',foreground:false}]}];
 async function init(){dg('app','native='+nat+' LN='+(LN?'yes':'NO')+' SL='+(SLG?'yes':'NO'));if(!LN){render();return}
  await run('channel',()=>LN.createChannel({id:'hl',name:'Routine reminders',description:'Tasks, sleep and wake checks',importance:5,visibility:1,vibration:true}));
  await run('actions',()=>LN.registerActionTypes({types:AT}));
@@ -177,7 +180,7 @@ async function init(){dg('app','native='+nat+' LN='+(LN?'yes':'NO')+' SL='+(SLG?
  const p=await run('perm check',()=>LN.checkPermissions());
  if(p&&(p.display=='prompt'||p.display=='prompt-with-rationale'))await run('perm ask',()=>LN.requestPermissions());
  await stat();
- if(nat && !get('perm_prompted_v2',0) && (S.n!='granted'||S.e!='granted'||S.b!='on'||S.u!='on')){
+ if(nat && !get('perm_prompted_v2',0) && (S.n!='granted'||S.e!='granted'||S.b!='on')){
    set('perm_prompted_v2',1);
    setTimeout(()=>{if(typeof window.__openPermModal=='function')window.__openPermModal()},900);
  }
@@ -215,7 +218,7 @@ function lifeScore(){const t=TODAY(),d=dayOf(t),I=sleepInfo(),H=Object.values(ge
  const v=it.filter(x=>x[1]!=null);return{it,sc:v.length?Math.round(100*v.reduce((q,x)=>q+x[1],0)/v.length):0}}
 function setup(){if(!nat)return sec('Setup','<div class="warn">Install the APK on your phone for real notifications and phone sleep tracking.</div>');
  const r=(l,ok,a,t)=>`<div class="row" style="margin:9px 0"><span>${l}</span>${ok?'<b style="color:var(--lav)">On</b>':`<button class="mini" data-x="${a}">${t||'Allow'}</button>`}</div>`;
- return sec('Setup',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Run in background (battery)',S.b=='on','batt')+r('Phone screen data for sleep',S.u=='on','usage')
+ return sec('Setup',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Run in background (battery)',S.b=='on','batt')
  +`<p class="txt"><small>Scheduled reminders: <b>${S.pend}</b>${S.next?'. Next at '+new Date(S.next).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):''}${S.err?'<br>Error: '+E(S.err):''}</small></p>`
  +'<div class="row" style="gap:8px"><button class="ghost" data-x="resched">Reschedule now</button><button class="ghost" data-x="testn">Test in 1 min</button></div><button class="ghost" data-x="appset">Open app settings</button>'
  +'<pre class="note" style="white-space:pre-wrap;font-size:.7rem">'+E(S.diag||'')+'</pre><p class="note">Vivo needs all of these or it kills reminders when the app is closed: 1) Run in background above: Allow. 2) Settings, Apps, Autostart: Hair Loop on. 3) Settings, Battery, Background power consumption: Hair Loop, Allow. 4) Open recent apps, pull down or long press the Hair Loop card, tap Lock. 5) Never swipe Hair Loop away. 6) App notifications: allow all, show on lock screen.</p>'))}
@@ -296,11 +299,27 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-x]');if(!a
  if(x=='impm')msg=doImport($('#impt').value,'merge'); if(x=='impr')msg=doImport($('#impt').value,'replace');
  if(x=='perm'){(LN?run('perm ask',()=>LN.requestPermissions()):Promise.resolve(dg('perm','LN missing'))).then(stat).then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})}
  if(x=='exact'){(LN?run('exact',()=>LN.changeExactNotificationSetting()):Promise.resolve(dg('exact','LN missing'))).then(stat).then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})}
- if(x=='usage'){SLG?run('usage',()=>SLG.openSettings()).then(()=>render()):dg('usage','ScreenLog plugin missing')}
  if(x=='batt'){SLG?run('battery',()=>SLG.allowBattery()).then(()=>setTimeout(()=>stat().then(render),1500)):dg('battery','ScreenLog plugin missing')}
  if(x=='appset'){SLG?run('appsettings',()=>SLG.appSettings()):dg('appsettings','ScreenLog plugin missing')}
  if(x=='testn')testNote();
  if(x=='resched'){S.err='';sched()}
+ if(x=='cloudup'||x=='cloudin'){
+  const msgEl=$('#cloudmsg'),email=($('#caemail')||{}).value||'',pass=($('#capass')||{}).value||'',name=($('#caname')||{}).value||'Friend';
+  (async()=>{try{
+    if(x=='cloudup')await window.Cloud.signUp(email,pass,name);else await window.Cloud.signIn(email,pass);
+    if(msgEl)msgEl.textContent='Signed in.';
+    if(!get('surveyDone',0)){set('surveyDone',1);surveyModal()}else accountModal();
+  }catch(err){if(msgEl)msgEl.textContent=String(err&&err.message||err)}})();
+ }
+ if(x=='cloudout'){window.Cloud.signOut().then(accountModal)}
+ if(x=='cloudsync'){
+  const msgEl=$('#cloudmsg');
+  (async()=>{try{await window.Cloud.pushBackup();if(msgEl)msgEl.textContent='Backed up just now.'}catch(err){if(msgEl)msgEl.textContent=String(err&&err.message||err)}})();
+ }
+ if(x=='svsave'){
+  const ids=[...document.querySelectorAll('[data-sv]:checked')].map(c=>c.dataset.sv);
+  (async()=>{try{await window.Cloud.saveSurvey(ids)}catch(err){}close();render()})();
+ }
  render();if(x=='expcopy'||x=='expshare'){const b=$('#bkt');if(b){b.focus();b.select()}}});
 document.addEventListener('change',e=>{const a=e.target.closest('[data-x]');if(!a)return;const x=a.dataset.x;
  if(x=='wtkg'&&+a.value>20)set('wtkg',+a.value);
@@ -309,7 +328,7 @@ document.addEventListener('change',e=>{const a=e.target.closest('[data-x]');if(!
  if(x=='impf'&&a.files&&a.files[0]){const r=new FileReader();r.onload=()=>{msg=doImport(String(r.result),'merge');render()};r.readAsText(a.files[0]);return}
  render()});
 let st;document.addEventListener('click',()=>{clearTimeout(st);st=setTimeout(sched,1200)});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncAuto().then(stat).then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)stat().then(()=>{sched();render();window.__refreshPerm&&window.__refreshPerm()})});
 /* ===== NAV ===== */
 const ic=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`,nb=(t,n,p,before)=>{const b=document.createElement('button');b.dataset.t=t;b.innerHTML=ic(p)+n;before?$('#tabs').insertBefore(b,before):$('#tabs').appendChild(b)};
 const lb=document.querySelector('#tabs button[data-t=learn]');
@@ -327,22 +346,23 @@ const S=window.__S||{};
 const CSS=`
 body{background:radial-gradient(900px 560px at 88% -6%,color-mix(in srgb,var(--lav) 34%,transparent),transparent 62%),radial-gradient(680px 560px at -10% 42%,color-mix(in srgb,var(--ok) 16%,transparent),transparent 62%),var(--bg) fixed;padding-bottom:96px!important}
 #tabs{display:none!important}
-.card,.stats>div{background:color-mix(in srgb,var(--s1) 62%,transparent)!important;backdrop-filter:blur(20px) saturate(165%);-webkit-backdrop-filter:blur(20px) saturate(165%);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:0 10px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.07)}
+.card,.stats>div{background:color-mix(in srgb,var(--s1) 62%,transparent)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:0 10px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.07)}
 .sheet{background:transparent!important}
 .hd{padding-right:108px!important;position:relative;overflow:hidden;border-bottom-left-radius:28px;border-bottom-right-radius:28px;box-shadow:0 12px 32px rgba(0,0,0,.24)}
-.hd::after{content:"";position:absolute;width:240px;height:240px;right:-60px;top:-90px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.32),transparent 66%);animation:xfloat 8s ease-in-out infinite;pointer-events:none}
+.hd::after{content:"";position:absolute;width:200px;height:200px;right:-60px;top:-90px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.26),transparent 66%);pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.hd::after{animation:xfloat 8s ease-in-out 3}}
 @keyframes xfloat{50%{transform:translate(-18px,14px) scale(1.08)}}
 @keyframes xup{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
 #app:not(.qt) .sheet>*{animation:xup .48s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*45ms)}
 button,.lr,.mini,.cta,.op,.sw{transition:transform .18s cubic-bezier(.22,1,.36,1),filter .18s,box-shadow .22s,background .2s}
 button:active,.lr:active{transform:scale(.96)}
 .cta{box-shadow:0 8px 24px color-mix(in srgb,var(--lav) 42%,transparent)}
-.xgl{position:fixed;z-index:70;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--s1) 94%,transparent);color:var(--lav);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);top:calc(env(safe-area-inset-top) + 14px);box-shadow:0 6px 18px rgba(0,0,0,.2)}
-#xmenu{right:14px}#xinfo{right:62px;font-weight:800;font-size:1.05rem;font-family:var(--fh),sans-serif}
+.xgl{position:fixed;z-index:70;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--s1) 94%,transparent);color:var(--lav);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);top:calc(env(safe-area-inset-top) + 14px);box-shadow:0 6px 18px rgba(0,0,0,.2)}
+#xmenu{right:14px}
 #xmenu svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
-#xov{position:fixed;inset:0;z-index:80;background:rgba(4,3,12,.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .28s ease}
+#xov{position:fixed;inset:0;z-index:80;background:rgba(4,3,12,.58);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .28s ease}
 #xov.on{opacity:1;pointer-events:auto}
-#xdr{position:fixed;top:0;right:0;bottom:0;width:min(82vw,320px);z-index:85;padding:calc(env(safe-area-inset-top) + 18px) 16px 18px;background:color-mix(in srgb,var(--s1) 76%,transparent);backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);border-left:1px solid color-mix(in srgb,var(--ink) 14%,transparent);transform:translateX(105%);transition:transform .36s cubic-bezier(.22,1,.36,1);overflow:auto}
+#xdr{position:fixed;top:0;right:0;bottom:0;width:min(82vw,320px);z-index:85;padding:calc(env(safe-area-inset-top) + 18px) 16px 18px;background:color-mix(in srgb,var(--s1) 76%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-left:1px solid color-mix(in srgb,var(--ink) 14%,transparent);transform:translateX(105%);transition:transform .36s cubic-bezier(.22,1,.36,1);overflow:auto}
 #xdr.on{transform:none}
 #xdr h3{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:18px 4px 8px}
 .xi{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:14px;background:transparent;color:var(--ink);font-weight:600;text-align:left;opacity:0;transform:translateX(20px)}
@@ -355,7 +375,7 @@ button:active,.lr:active{transform:scale(.96)}
 .xth button.on{border-color:var(--lav);transform:scale(1.12)}
 #xfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:70;width:58px;height:58px;border-radius:20px;border:1px solid rgba(255,255,255,.28);padding:0;display:grid;place-items:center;background:linear-gradient(135deg,color-mix(in srgb,var(--lav) 78%,#fff),var(--lav));box-shadow:0 12px 28px color-mix(in srgb,var(--lav) 50%,transparent),inset 0 1px 0 rgba(255,255,255,.5);animation:xbob 3.4s ease-in-out infinite}
 @keyframes xbob{50%{transform:translateY(-6px)}}
-#xsh{position:fixed;left:50%;top:50%;z-index:95;width:min(92vw,440px);max-height:82vh;overflow:auto;padding:22px 20px;border-radius:28px;background:color-mix(in srgb,var(--s1) 46%,transparent);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.2);transform:translate(-50%,-46%) scale(.92);opacity:0;pointer-events:none;transition:transform .34s cubic-bezier(.22,1,.36,1),opacity .28s ease}
+#xsh{position:fixed;left:50%;top:50%;z-index:95;width:min(92vw,440px);max-height:82vh;overflow:auto;padding:22px 20px;border-radius:28px;background:color-mix(in srgb,var(--s1) 46%,transparent);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.2);transform:translate(-50%,-46%) scale(.92);opacity:0;pointer-events:none;transition:transform .34s cubic-bezier(.22,1,.36,1),opacity .28s ease}
 #xsh.on{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto}
 #xsh h2{font-size:1.25rem;margin-bottom:4px}
 #xsh .st{display:flex;gap:12px;align-items:flex-start;margin:10px 0;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);animation:xup .4s both}
@@ -369,11 +389,12 @@ button:active,.lr:active{transform:scale(.96)}
 .gclk svg{width:96px;height:96px;flex:none;filter:drop-shadow(0 4px 12px rgba(0,0,0,.25))}
 .xp{position:fixed;z-index:99;width:8px;height:8px;border-radius:50%;pointer-events:none;animation:xpart .85s cubic-bezier(.16,1,.3,1) forwards}
 @keyframes xpart{to{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
-.xpop{position:fixed;z-index:99;left:50%;top:36%;transform:translate(-50%,-50%);font-weight:800;font-size:1.45rem;padding:8px 18px;border-radius:999px;background:color-mix(in srgb,var(--s1) 75%,transparent);backdrop-filter:blur(16px);border:1px solid var(--lav);color:var(--lav);box-shadow:0 10px 28px rgba(0,0,0,.35);pointer-events:none;animation:xpopa 1.2s cubic-bezier(.22,1,.36,1) forwards}
+.xpop{position:fixed;z-index:99;left:50%;top:36%;transform:translate(-50%,-50%);font-weight:800;font-size:1.45rem;padding:8px 18px;border-radius:999px;background:color-mix(in srgb,var(--s1) 75%,transparent);backdrop-filter:blur(8px);border:1px solid var(--lav);color:var(--lav);box-shadow:0 10px 28px rgba(0,0,0,.35);pointer-events:none;animation:xpopa 1.2s cubic-bezier(.22,1,.36,1) forwards}
 @keyframes xpopa{0%{transform:translate(-50%,-20%) scale(.7);opacity:0}25%{transform:translate(-50%,-50%) scale(1.05);opacity:1}100%{transform:translate(-50%,-110%) scale(.95);opacity:0}}
 .flame.xhit{animation:xhit .5s ease}@keyframes xhit{30%{transform:scale(1.22)}60%{transform:scale(.96)}}
-.fth{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--lav) 18%,transparent);overflow:hidden;font-size:1.4rem;flex:none}
+.fth{position:relative;display:inline-grid;place-items:center;width:64px;height:64px;border-radius:16px;background:color-mix(in srgb,var(--lav) 18%,transparent);overflow:hidden;font-size:1.7rem;flex:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .fth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fth img:not([src])~b,.fth:has(img:not([src]))b{display:block}
 .frow{display:flex;align-items:center;gap:10px}
 .perm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);margin:8px 0}
 `;
@@ -401,12 +422,11 @@ const ORB=(w)=>`<svg class="xfw" viewBox="0 0 64 64" width="${w||34}" height="${
 const $$=(s)=>document.querySelector(s);
 const mk=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
 const menu=mk(`<button class="xgl" id="xmenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>`),
- info=mk(`<button class="xgl" id="xinfo" aria-label="About this app">i</button>`),
  ov=mk('<div id="xov"></div>'),dr=mk('<aside id="xdr"></aside>'),fab=mk(`<button id="xfab" aria-label="App Guide & Smart Status">${ORB(32)}</button>`),sh=mk('<div id="xsh"></div>');
-[menu,info,ov,dr,fab,sh].forEach(e=>document.body.appendChild(e));
+[menu,ov,dr,fab,sh].forEach(e=>document.body.appendChild(e));
 const cur=()=>(typeof tab!='undefined'?tab:'plan');
 function drawer(){const c=cur(),T=(typeof TH!='undefined')?TH:[],ct=get('theme',0);
- dr.innerHTML=`<h3>Navigation</h3>`+NAV.map((n,i)=>`<button class="xi${n[0]==c?' on':''}" data-t="${n[0]}" style="--k:${i}">${ic(n[2])}${n[1]}</button>`).join('')+`<h3>Permissions</h3><button class="xi" data-xf="perms" style="--k:9">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}App Permissions</button><h3>Glass Themes</h3><div class="xth">${T.map((t,i)=>`<button class="${i==ct?'on':''}" data-a="theme" data-i="${i}" style="background:${t[2]};box-shadow:inset 0 0 0 4px ${t[8]}" aria-label="${t[0]}"></button>`).join('')}</div>`}
+ dr.innerHTML=`<h3>Navigation</h3>`+NAV.map((n,i)=>`<button class="xi${n[0]==c?' on':''}" data-t="${n[0]}" style="--k:${i}">${ic(n[2])}${n[1]}</button>`).join('')+`<h3>App</h3><button class="xi" data-xf="account" style="--k:7">${ic('M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM4 22c0-4.4 3.6-8 8-8s8 3.6 8 8')}Account & Backup</button><button class="xi" data-xf="about" style="--k:8">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}About this app</button><button class="xi" data-xf="terms" style="--k:9">${ic('M6 2h9l5 5v15H6z')}Terms & Privacy</button><h3>Permissions</h3><button class="xi" data-xf="perms" style="--k:9">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}App Permissions</button><h3>Glass Themes</h3><div class="xth">${T.map((t,i)=>`<button class="${i==ct?'on':''}" data-a="theme" data-i="${i}" style="background:${t[2]};box-shadow:inset 0 0 0 4px ${t[8]}" aria-label="${t[0]}"></button>`).join('')}</div>`}
 const open=(f)=>{if(f=='dr')drawer();(f=='dr'?dr:sh).classList.add('on');ov.classList.add('on')},close=()=>{dr.classList.remove('on');sh.classList.remove('on');ov.classList.remove('on')};
 
 function openPermModal(){
@@ -415,9 +435,43 @@ function openPermModal(){
  +row('Notifications','Lock-screen wake, sleep & task alerts',S.n=='granted','perm')
  +row('Exact Alarms','Deliver reminders at the exact minute',S.e=='granted','exact')
  +row('Background Battery','Keep reminders alive when app is closed',S.b=='on','batt')
- +row('Screen Usage Access','Auto-detect sleep & wake times',S.u=='on','usage')
  +`<button class="cta" style="margin-top:14px" data-xf="close">Done</button>`;
  sh.dataset.m='perm';open('sh');
+}
+function aboutModal(){
+ sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><h2>About Hair Loop</h2><small style="color:var(--mut)">Version ${APP_VERSION||'1.0'}</small></div><button class="mini quiet" data-xf="close">×</button></div>`
+ +`<p class="txt">A free, offline-first 14-day hair & habit tracker. Everything you enter stays on your phone unless you sign in to back it up.</p>`
+ +`<div class="row" style="gap:8px;margin-top:12px"><button class="ghost" style="margin:0" data-xf="terms">Terms &amp; Privacy</button><button class="cta" style="margin:0" data-xf="close">Close</button></div>`;
+ sh.dataset.m='about';open('sh');
+}
+async function accountModal(){
+ const C=window.Cloud;
+ if(!C||!C.ready){
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Cloud backup is not set up yet. The app stays fully free and works offline on this phone without it. See the setup guide to turn it on in a few minutes.</p><button class="cta" style="margin-top:12px" data-xf="close">Close</button>`;
+  sh.dataset.m='account';open('sh');return;
+ }
+ const u=await C.currentUser();
+ if(u){
+  const prof=await C.myProfile().catch(()=>null);
+  const adminLine=prof&&prof.is_admin?`<p class="note">You are marked as an admin on this account.</p>`:'';
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Signed in as <b>${E((prof&&prof.username)||u.email||'')}</b>. Your data backs up to your own private account — only you can see it.</p>${adminLine}<button class="cta" style="margin-top:10px" data-x="cloudsync">Sync now</button><button class="ghost" style="margin-top:8px" data-x="cloudout">Sign out</button><p class="note" id="cloudmsg"></p>`;
+ }else{
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Sign in to back up your routine so deleting and reinstalling the app never loses your progress.</p><input id="caname" placeholder="Your name" style="width:100%;margin-top:10px"><input id="caemail" type="email" placeholder="Email" style="width:100%;margin-top:8px"><input id="capass" type="password" placeholder="Password (6+ characters)" style="width:100%;margin-top:8px"><div class="row" style="gap:8px;margin-top:12px"><button class="cta" style="margin:0" data-x="cloudup">Sign up</button><button class="ghost" style="margin:0" data-x="cloudin">Sign in</button></div><p class="note" id="cloudmsg"></p>`;
+ }
+ sh.dataset.m='account';open('sh');
+}
+function surveyModal(){
+ sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Quick check</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">What do you already have? Tick everything you own — only a doctor-prescribed medicine is left out, this is just what's on your shelf.</p><ul class="card" style="margin-top:10px">${SHOP.map(s=>`<li class="pad row"><label style="display:flex;align-items:center;gap:10px;width:100%"><input type="checkbox" data-sv="${s[0]}" ${s[3]?'checked':''}><span>${s[2]}</span></label></li>`).join('')}</ul><button class="cta" style="margin-top:12px" data-x="svsave">Save my plan</button>`;
+ sh.dataset.m='survey';open('sh');
+}
+function termsModal(){
+ sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><h2>Terms &amp; Privacy</h2><small style="color:var(--mut)">Please read before using the medicines page</small></div><button class="mini quiet" data-xf="close">×</button></div>`
+ +`<div class="st-list"><p class="txt"><b>This app gives general information only.</b> It is not medical advice and does not replace a dermatologist or doctor. Always consult a doctor before starting any medicine, including minoxidil or finasteride — this app never prescribes or recommends prescription treatment.</p>`
+ +`<p class="txt">Routines, diet suggestions and products shown are general wellness information. Results vary between people. By using this app you agree you are using these suggestions at your own discretion and risk.</p>`
+ +`<p class="txt">If you create an account, your profile and routine data are stored securely and only you can access your own data. You can delete your account and data at any time from Me &rarr; Account.</p>`
+ +`<p class="txt">We do not sell your data. We do not request access to your app-usage history or any other app on your phone.</p></div>`
+ +`<button class="cta" style="margin-top:14px" data-xf="close">Done</button>`;
+ sh.dataset.m='terms';open('sh');
 }
 window.__openPermModal=openPermModal;
 window.__refreshPerm=()=>{if(sh.classList.contains('on')&&sh.dataset.m=='perm')openPermModal()};
@@ -438,10 +492,9 @@ function streakPop(el){const r=el.getBoundingClientRect();burst(r.left+r.width/2
 
 document.addEventListener('click',e=>{const t=e.target;
  if(t.closest('#xmenu')){open('dr');return}
- if(t.closest('#xinfo')){guide();return}
  if(t.closest('#xfab')){fairyNow();return}
  if(t.closest('#xov')){close();return}
- const f=t.closest('[data-xf]');if(f){const a=f.dataset.xf;if(a=='close')close();if(a=='info')guide();if(a=='perms')openPermModal();if(a=='done'){close();markDone(f.dataset.id,TODAY());render()}if(a=='go'){tab=f.dataset.t;close();render()}return}
+ const f=t.closest('[data-xf]');if(f){const a=f.dataset.xf;if(a=='close')close();if(a=='info')guide();if(a=='perms')openPermModal();if(a=='about')aboutModal();if(a=='terms')termsModal();if(a=='account')accountModal();if(a=='done'){close();markDone(f.dataset.id,TODAY());render()}if(a=='go'){tab=f.dataset.t;close();render()}return}
  if(t.closest('#xdr [data-t]')){setTimeout(close,100);return}
  if(t.closest('#xdr [data-a=theme]')){setTimeout(drawer,50);return}
  const fl=t.closest('.flame');if(fl){streakPop(fl)}});

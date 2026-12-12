@@ -281,7 +281,7 @@ function vAnalysis(){
 }
 
 const NUM={tea:'01',roller:'02',oil:'03',wash:'04',keto:'05',massage:'06',serum:'07',fen:'08',powder:'09',rwater:'10',seeds:'11'};
-const NUMS={tea:'01',roller:'02',oil:'03',pso:'03',vite:'03',mild:'04',keto:'05',mass:'06',cup:'06',serum:'07',fen:'08',pow:'09',rose:'10',seeds:'11',prot:'11',test:'12',alc:'12'};
+const NUMS={tea:'01',roller:'02',oil:'03',pso:'03',vite:'03',mild:'04',keto:'05',mass:'06',cup:'06',serum:'07',fen:'08',pow:'09',rose:'10',seeds:'11',prot:'11',alc:'12',test:'13'};
 const REASONS=['No time','Forgot','Do not have it','Not feeling well','Travelling','Did not want to'];
 const WT={roll:3,bath:2,oil:2,bed:2,sm:1,sn:1,fen:1,pow:1,seed:1,tea:1,mas:1,soak:1,scan:1};
 const wt=x=>x[1]=='bath'&&x[4]&&x[4].indexOf('Keto')==0?3:(WT[x[1]]!=null?WT[x[1]]:0);
