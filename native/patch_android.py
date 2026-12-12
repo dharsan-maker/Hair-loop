@@ -14,7 +14,7 @@ shutil.rmtree(f'{base}/res/mipmap-anydpi-v26', ignore_errors=True)
 
 pkg = f'{base}/java/com/dharsan/hairloop'
 os.makedirs(pkg, exist_ok=True)
-for f in ('MainActivity.java', 'ScreenLogPlugin.java'):
+for f in ('MainActivity.java', 'ScreenLogPlugin.java', 'OngoingPlugin.java', 'ActionReceiver.java'):
     shutil.copy(f'native/{f}', f'{pkg}/{f}')
 
 mf = f'{base}/AndroidManifest.xml'
@@ -26,11 +26,18 @@ perms = [
     'RECEIVE_BOOT_COMPLETED',
     'VIBRATE',
     'WAKE_LOCK',
-    'PACKAGE_USAGE_STATS',
     'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
     'FOREGROUND_SERVICE'
 ]
 add = ''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if p not in x)
 x = x.replace('<application', add + '    <application', 1)
+
+# Register ActionReceiver so notification-button taps are handled
+# without ever launching MainActivity (not exported: only this app
+# can trigger it).
+receiver = '        <receiver android:name=".ActionReceiver" android:exported="false" />\n'
+if 'ActionReceiver' not in x:
+    x = x.replace('</application>', receiver + '    </application>', 1)
+
 open(mf, 'w').write(x)
 print('patched successfully')
