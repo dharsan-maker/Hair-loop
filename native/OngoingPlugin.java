@@ -13,6 +13,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import org.json.JSONObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 /*
@@ -56,7 +57,7 @@ public class OngoingPlugin extends Plugin {
         try {
             if (actions != null) {
                 for (int i = 0; i < actions.length(); i++) {
-                    JSObject a = actions.getJSONObject(i);
+                    JSONObject a = actions.getJSONObject(i);
                     String aid = a.getString("id");
                     String label = a.getString("label");
                     Intent ai = new Intent(getContext(), ActionReceiver.class);
