@@ -14,7 +14,6 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import org.json.JSONObject;
 
 /*
  * Shows a professional, call-style notification with up to two
@@ -57,7 +56,7 @@ public class OngoingPlugin extends Plugin {
         try {
             if (actions != null) {
                 for (int i = 0; i < actions.length(); i++) {
-                    JSONObject a = actions.getJSONObject(i);
+                    JSObject a = actions.getJSONObject(i);
                     String aid = a.getString("id");
                     String label = a.getString("label");
                     Intent ai = new Intent(getContext(), ActionReceiver.class);
