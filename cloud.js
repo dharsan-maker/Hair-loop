@@ -36,6 +36,32 @@
     user = data.user;
     return user;
   }
+
+  // One email = one account, no password to type or forget. Supabase
+  // sends a 6-digit code to that email (shouldCreateUser:true means a
+  // brand-new email becomes a brand-new account automatically — it
+  // can never collide with someone else's account since Supabase
+  // only ever has one user per email address).
+  async function requestCode(email) {
+    if (!sbc) throw new Error('Cloud sync is not set up yet.');
+    const { error } = await sbc.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+    if (error) throw error;
+  }
+  async function verifyCode(email, token) {
+    if (!sbc) throw new Error('Cloud sync is not set up yet.');
+    const { data, error } = await sbc.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+    user = data.user;
+    const isNewUser = !!(user && user.created_at && user.last_sign_in_at &&
+      Math.abs(new Date(user.created_at) - new Date(user.last_sign_in_at)) < 5000 &&
+      (!user.user_metadata || !user.user_metadata.username));
+    return { user, isNewUser };
+  }
+  async function setUsername(username) {
+    if (!user) return;
+    await sbc.auth.updateUser({ data: { username } });
+    await sbc.from('profiles').upsert({ id: user.id, username });
+  }
   async function signOut() {
     if (sbc) await sbc.auth.signOut();
     user = null;
@@ -81,5 +107,5 @@
     if (data && data.data) applySnapshot(data.data);
   }
 
-  window.Cloud = { ready, signUp, signIn, signOut, currentUser, myProfile, saveSurvey, pushBackup, pullBackup, user: () => user };
+  window.Cloud = { ready, signUp, signIn, signOut, requestCode, verifyCode, setUsername, currentUser, myProfile, saveSurvey, pushBackup, pullBackup, user: () => user };
 })();

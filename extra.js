@@ -11,6 +11,7 @@ const reg=n=>{if(CP&&typeof CP.registerPlugin=='function')return CP.registerPlug
 let LN=null,SLG=null;try{if(nat){LN=reg('LocalNotifications');}}catch(e){window.__xerr=(window.__xerr||'')+' LN:'+e}try{if(nat){SLG=reg('ScreenLog');}}catch(e){window.__xerr=(window.__xerr||'')+' SL:'+e}
 let lp='home',dp='today',ld=TODAY(),dsel=new Date().getDay(),mt=null,busy=0,S={n:'',e:'',u:'',b:'',err:'',pend:0,next:0},bk='',msg='',pr={f:'all',o:'bud'},nf={};window.__S=S;
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+window.E=E;window.APP_VERSION=APP_VERSION;
 const dS=t=>iso(new Date(t)),m2=s=>{const[h,m]=s.split(':');return +h*60+ +m};
 const pc=n=>Math.max(0,Math.min(100,Math.round(n*100)));
 const SP=()=>Object.assign({bed:'22:00',wake:'05:30'},get('sp',{}));
@@ -137,8 +138,8 @@ async function sched(){if(!LN||busy||S.n=='denied')return;busy=1;
    if(d){const D=get('done:'+day,[]),K=get('skip:'+day,[]),sh=shifted(day);
     tasks(d,day).forEach((x,i)=>{if(SKIPN.includes(x[1])||D.includes(x[1])||K.includes(x[1]))return;
      const m=sh[x[1]]||tmin(x),ml=MEALS.includes(x[1]),pm=ml?meal(day,x[1]):null,ex={k:'task',id:x[1],day,nm:x[2]};
-     add((o*100+i)*10+1,day,m,x[2]+(ml?'':' time'),pm?('Plan: '+pm[0]+' (~'+pm[1]+' g protein)'):(x[3]||'Tap Yes when finished'),'TASK',ex);
-     if(!ml)add((o*100+i)*10+2,day,m+30,'Did you do '+x[2]+'?','Yes if done. No and I will ask why','TASK',ex)})}
+     add((o*100+i)*10+1,day,m,'🌿 '+x[2]+(ml?'':' time'),pm?('Plan: '+pm[0]+' (~'+pm[1]+' g protein)'):(x[3]||'Tap Mark done when finished — right from this notification.'),'TASK',ex);
+     if(!ml)add((o*100+i)*10+2,day,m+30,'🌿 Quick check — '+x[2]+'?',"Mark done if you're through, or snooze it a bit.",'TASK',ex)})}
    const b=5000+o*20;
    const recN=nights(7);
    let wakeMin=m2(sp.wake);
@@ -172,7 +173,7 @@ function onAct(a){const n=a.notification||{},x=n.extra||{},y=a.actionId=='yes',n
 /* foreground:false on every action = tapping the button resolves it
    right there on the notification/lock-screen, like answering or
    declining a call — the app is never brought to the front. */
-const AT=[{id:'TASK',actions:[{id:'yes',title:'Yes, done',foreground:false},{id:'no',title:'No',foreground:false}]},{id:'WAKE',actions:[{id:'yes',title:'I am awake',foreground:false},{id:'no',title:'Not yet',foreground:false}]},{id:'BED',actions:[{id:'yes',title:'I am going to bed',foreground:false},{id:'no',title:'Later',foreground:false}]},{id:'MED',actions:[{id:'yes',title:'Start now',foreground:false},{id:'no',title:'Later',foreground:false}]},{id:'MEAL',actions:[{id:'yes',title:'Ate it',foreground:false},{id:'no',title:'Skipped',foreground:false}]},{id:'WHY',actions:[{id:'r1',title:'Forgot',foreground:false},{id:'r2',title:'No time',foreground:false},{id:'r3',title:'Too tired',foreground:false}]}];
+const AT=[{id:'TASK',actions:[{id:'yes',title:'✅ Mark done',foreground:false},{id:'no',title:'⏰ Snooze',foreground:false}]},{id:'WAKE',actions:[{id:'yes',title:'I am awake',foreground:false},{id:'no',title:'Not yet',foreground:false}]},{id:'BED',actions:[{id:'yes',title:'I am going to bed',foreground:false},{id:'no',title:'Later',foreground:false}]},{id:'MED',actions:[{id:'yes',title:'Start now',foreground:false},{id:'no',title:'Later',foreground:false}]},{id:'MEAL',actions:[{id:'yes',title:'Ate it',foreground:false},{id:'no',title:'Skipped',foreground:false}]},{id:'WHY',actions:[{id:'r1',title:'Forgot',foreground:false},{id:'r2',title:'No time',foreground:false},{id:'r3',title:'Too tired',foreground:false}]}];
 async function init(){dg('app','native='+nat+' LN='+(LN?'yes':'NO')+' SL='+(SLG?'yes':'NO'));if(!LN){render();return}
  await run('channel',()=>LN.createChannel({id:'hl',name:'Routine reminders',description:'Tasks, sleep and wake checks',importance:5,visibility:1,vibration:true}));
  await run('actions',()=>LN.registerActionTypes({types:AT}));
@@ -303,22 +304,10 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-x]');if(!a
  if(x=='appset'){SLG?run('appsettings',()=>SLG.appSettings()):dg('appsettings','ScreenLog plugin missing')}
  if(x=='testn')testNote();
  if(x=='resched'){S.err='';sched()}
- if(x=='cloudup'||x=='cloudin'){
-  const msgEl=$('#cloudmsg'),email=($('#caemail')||{}).value||'',pass=($('#capass')||{}).value||'',name=($('#caname')||{}).value||'Friend';
-  (async()=>{try{
-    if(x=='cloudup')await window.Cloud.signUp(email,pass,name);else await window.Cloud.signIn(email,pass);
-    if(msgEl)msgEl.textContent='Signed in.';
-    if(!get('surveyDone',0)){set('surveyDone',1);surveyModal()}else accountModal();
-  }catch(err){if(msgEl)msgEl.textContent=String(err&&err.message||err)}})();
- }
- if(x=='cloudout'){window.Cloud.signOut().then(accountModal)}
+ if(x=='cloudout'){window.Cloud.signOut().then(()=>{localStorage.removeItem('termsAgreed');location.reload()})}
  if(x=='cloudsync'){
   const msgEl=$('#cloudmsg');
   (async()=>{try{await window.Cloud.pushBackup();if(msgEl)msgEl.textContent='Backed up just now.'}catch(err){if(msgEl)msgEl.textContent=String(err&&err.message||err)}})();
- }
- if(x=='svsave'){
-  const ids=[...document.querySelectorAll('[data-sv]:checked')].map(c=>c.dataset.sv);
-  (async()=>{try{await window.Cloud.saveSurvey(ids)}catch(err){}close();render()})();
  }
  render();if(x=='expcopy'||x=='expshare'){const b=$('#bkt');if(b){b.focus();b.select()}}});
 document.addEventListener('change',e=>{const a=e.target.closest('[data-x]');if(!a)return;const x=a.dataset.x;
@@ -438,13 +427,13 @@ function openPermModal(){
  +`<button class="cta" style="margin-top:14px" data-xf="close">Done</button>`;
  sh.dataset.m='perm';open('sh');
 }
-function aboutModal(){
- sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><h2>About Hair Loop</h2><small style="color:var(--mut)">Version ${APP_VERSION||'1.0'}</small></div><button class="mini quiet" data-xf="close">×</button></div>`
+window.aboutModal=aboutModal;function aboutModal(){
+ sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><h2>About Hair Loop</h2><small style="color:var(--mut)">Version ${window.APP_VERSION||'1.1.0'}</small></div><button class="mini quiet" data-xf="close">×</button></div>`
  +`<p class="txt">A free, offline-first 14-day hair & habit tracker. Everything you enter stays on your phone unless you sign in to back it up.</p>`
  +`<div class="row" style="gap:8px;margin-top:12px"><button class="ghost" style="margin:0" data-xf="terms">Terms &amp; Privacy</button><button class="cta" style="margin:0" data-xf="close">Close</button></div>`;
  sh.dataset.m='about';open('sh');
 }
-async function accountModal(){
+window.accountModal=()=>accountModal();async function accountModal(){
  const C=window.Cloud;
  if(!C||!C.ready){
   sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Cloud backup is not set up yet. The app stays fully free and works offline on this phone without it. See the setup guide to turn it on in a few minutes.</p><button class="cta" style="margin-top:12px" data-xf="close">Close</button>`;
@@ -454,17 +443,17 @@ async function accountModal(){
  if(u){
   const prof=await C.myProfile().catch(()=>null);
   const adminLine=prof&&prof.is_admin?`<p class="note">You are marked as an admin on this account.</p>`:'';
-  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Signed in as <b>${E((prof&&prof.username)||u.email||'')}</b>. Your data backs up to your own private account — only you can see it.</p>${adminLine}<button class="cta" style="margin-top:10px" data-x="cloudsync">Sync now</button><button class="ghost" style="margin-top:8px" data-x="cloudout">Sign out</button><p class="note" id="cloudmsg"></p>`;
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Signed in as <b>${window.E((prof&&prof.username)||u.email||'')}</b>. Your data backs up to your own private account — only you can see it.</p>${adminLine}<button class="cta" style="margin-top:10px" data-x="cloudsync">Sync now</button><button class="ghost" style="margin-top:8px" data-x="cloudout">Sign out</button><p class="note" id="cloudmsg"></p>`;
  }else{
-  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Sign in to back up your routine so deleting and reinstalling the app never loses your progress.</p><input id="caname" placeholder="Your name" style="width:100%;margin-top:10px"><input id="caemail" type="email" placeholder="Email" style="width:100%;margin-top:8px"><input id="capass" type="password" placeholder="Password (6+ characters)" style="width:100%;margin-top:8px"><div class="row" style="gap:8px;margin-top:12px"><button class="cta" style="margin:0" data-x="cloudup">Sign up</button><button class="ghost" style="margin:0" data-x="cloudin">Sign in</button></div><p class="note" id="cloudmsg"></p>`;
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">You're signed out. Close this and reopen the app to sign in again with an email code.</p><button class="cta" style="margin-top:10px" data-xf="close">Close</button>`;
  }
  sh.dataset.m='account';open('sh');
 }
-function surveyModal(){
+window.surveyModal=surveyModal;function surveyModal(){
  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Quick check</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">What do you already have? Tick everything you own — only a doctor-prescribed medicine is left out, this is just what's on your shelf.</p><ul class="card" style="margin-top:10px">${SHOP.map(s=>`<li class="pad row"><label style="display:flex;align-items:center;gap:10px;width:100%"><input type="checkbox" data-sv="${s[0]}" ${s[3]?'checked':''}><span>${s[2]}</span></label></li>`).join('')}</ul><button class="cta" style="margin-top:12px" data-x="svsave">Save my plan</button>`;
  sh.dataset.m='survey';open('sh');
 }
-function termsModal(){
+window.termsModal=termsModal;function termsModal(){
  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><h2>Terms &amp; Privacy</h2><small style="color:var(--mut)">Please read before using the medicines page</small></div><button class="mini quiet" data-xf="close">×</button></div>`
  +`<div class="st-list"><p class="txt"><b>This app gives general information only.</b> It is not medical advice and does not replace a dermatologist or doctor. Always consult a doctor before starting any medicine, including minoxidil or finasteride — this app never prescribes or recommends prescription treatment.</p>`
  +`<p class="txt">Routines, diet suggestions and products shown are general wellness information. Results vary between people. By using this app you agree you are using these suggestions at your own discretion and risk.</p>`
