@@ -7,4 +7,4 @@
    touch their own rows. Never put the "service_role" key here or
    anywhere in this app. */
 window.SUPABASE_URL = 'https://imiorrivqkasougiwylv.supabase.co/rest/v1/';
-window.SUPABASE_ANON_KEY = '';
+window.SUPABASE_ANON_KEY = 'sb_publishable_hP577xox2oqf2nKFjjnsgQ_mJSL1y7f';
