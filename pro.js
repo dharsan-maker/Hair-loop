@@ -115,11 +115,11 @@ function reportCard(){
  <div style="display:flex;gap:3px;align-items:flex-end;height:54px;margin:10px 0">${S.days.map(x=>`<i title="${x.s}" style="flex:1;height:${Math.max(6,Math.round(x.c*100))}%;border-radius:4px;background:${x.c>=.7?'var(--ok)':'var(--line)'}"></i>`).join('')}</div>
  <small>Average completion ${Math.round(S.avg*100)}%. Best run ${S.best} days. Current streak ${S.streak}.${S.prot!=null?' Protein avg '+Math.round(S.prot)+' g.':''}${S.sleep!=null?' Sleep avg '+S.sleep.toFixed(1)+' h.':''}</small>
  ${insight(S).map(x=>`<p class="note">${esc(x)}</p>`).join('')}
- <button class="cta" data-p="pdf" style="margin-top:8px">Download PDF report</button>`;
+ <button class="cta" data-p="pdf" style="margin-top:8px">Download full report (PDF)</button><small class="note" style="display:block;margin-top:8px">Score, comparison, habit analysis, coach advice, routine, products and a day by day log.</small>`;
  return h+`<small id="mrm" class="note">${esc(rep.msg)}</small></div></div>`;
 }
 function keyCard(){const k=get('akey','');
- return `<div class="sec" id="mkey"><h2>AI meal analysis</h2><div class="card pad"><p class="note" style="margin-top:0">Photo meal scanning uses your own Anthropic API key. It is stored only on this phone and sent only to Anthropic.</p><input id="mkin" type="password" placeholder="${k?'Key saved (tap to replace)':'sk-ant-...'}" style="width:100%" autocomplete="off"><div class="row" style="gap:8px;margin-top:8px"><button class="cta" data-p="ksave">Save key</button>${k?'<button class="mini quiet" data-p="kdel">Remove</button>':''}</div><small id="mks" class="note"></small></div></div>`}
+ return `<div class="sec" id="mkey"><details class="card pad"><summary style="font-weight:700;cursor:pointer">Advanced: meal photo analysis</summary><p class="note" style="margin-top:10px">Photo meal scanning uses your own Anthropic API key. It is stored only on this phone and sent only to Anthropic.</p><input id="mkin" type="password" placeholder="${k?'Key saved (tap to replace)':'sk-ant-...'}" style="width:100%" autocomplete="off"><div class="row" style="gap:8px;margin-top:8px"><button class="cta" data-p="ksave">Save key</button>${k?'<button class="mini quiet" data-p="kdel">Remove</button>':''}</div><small id="mks" class="note"></small></details></div>`}
 
 /* ---------- PDF writer (text, bars, no libraries) ---------- */
 function mkPdf(items){
@@ -178,7 +178,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-p]')
  if(p=='clr'){draft.img=null;draft.th=null;refreshMeal()}
  if(p=='rm'){const k='mlog:'+TODAY();set(k,get(k,[]).filter(m=>m.id!=a.dataset.id));if(window.render)window.render()}
  if(p=='rn'){rep.n=+a.dataset.n;rep.msg='';const c=q('#mrep');if(c)c.outerHTML=reportCard()}
- if(p=='pdf'){rep.msg='Building PDF...';const m=q('#mrm');if(m)m.textContent=rep.msg;try{await makeReport()}catch(er){rep.msg='Could not build PDF: '+String(er.message||er).slice(0,80)}const m2=q('#mrm');if(m2)m2.textContent=rep.msg}
+ if(p=='pdf'){const m=q('#mrm');if(m)m.textContent='Building your report...';let r;try{r=await HLReport.download(rep.n)}catch(er){console.error(er);r={ok:false,msg:'Could not build the report. Please try again.'}}rep.msg=r.msg||'';if(window.HL&&r.msg)HL.toast(r.msg,r.ok?'ok':'err');const m2=q('#mrm');if(m2)m2.textContent=rep.msg}
  if(p=='ksave'){const v=(q('#mkin')||{}).value||'';const s=q('#mks');if(v.trim().length<20){if(s)s.textContent='That does not look like a valid key.';return}set('akey',v.trim());const c=q('#mkey');if(c)c.outerHTML=keyCard();const s2=q('#mks');if(s2)s2.textContent='Saved. Meal photos will use AI now.'}
  if(p=='kdel'){set('akey','');const c=q('#mkey');if(c)c.outerHTML=keyCard()}
 });

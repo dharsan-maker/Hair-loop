@@ -84,3 +84,26 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------
+-- Security fixes (safe to run more than once)
+-- 1) The old "admin reads all profiles" policy queried the same table
+--    it protects, which Postgres rejects with "infinite recursion".
+--    It now uses a SECURITY DEFINER helper instead.
+-- 2) Nobody can make themselves an admin from the app: signed-in users
+--    may only write their username, never is_admin.
+-- ---------------------------------------------------------------
+create or replace function public.is_admin()
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$ select coalesce((select is_admin from public.profiles where id = auth.uid()), false) $$;
+
+drop policy if exists "admin reads all profiles" on public.profiles;
+create policy "admin reads all profiles" on public.profiles
+  for select using (public.is_admin());
+
+revoke insert, update on public.profiles from anon, authenticated;
+grant insert (id, username), update (username) on public.profiles to authenticated;

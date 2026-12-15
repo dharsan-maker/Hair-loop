@@ -42,7 +42,7 @@ slow:['How to slow it down',[
 };
 const HOW=[
 ['Five steps',['Set Day 1 in Settings, or when you first open the app.','Open Plan every day and do the tasks in order. Tap the circle, or Mark, to tick them.','Tap the ? on a task for the exact steps: before, during and after.','Set phone alarms for 6:00 AM, and 8:00 PM on Day 7 and 13. A web app cannot ring when it is closed.','Every 14 days take photos in Progress. Check your routine chart and sleep each week.'],'o'],
-['Good to know',['The plan repeats every 14 days.','Missed a task? Skip it and carry on. Do not double up.','Everything is saved on this phone only. Export a backup in Settings.','See a dermatologist in the first month.'],'u']];
+['Good to know',['The plan repeats every 14 days.','Missed a task? Skip it and carry on. Do not double up.','Your routine is saved on this phone. Sign in from Account to keep a private cloud backup.','See a dermatologist in the first month.'],'u']];
 const FINAL=[
 ['In your routine',['Rosemary and pumpkin seed oil with vitamin E','Ketoconazole 2% shampoo','Dermaroller 0.5 mm, twice per 14 days','Scalp massage and Cuticapil serum','Fenugreek water, leaf powder and green tea','Protein at every meal, 7 to 8 hours of sleep, less stress'],'u'],
 ['Left out on purpose',['Stinging nettle: no human proof, may affect hormones','Saw palmetto: ask a doctor first at your age','Biotin and tea tree oil: mostly marketing','Onion juice, aloe, black seed oil: no solid proof for pattern loss','Red light cap: not checked yet'],'u'],

@@ -1,7 +1,7 @@
 /* Hair Loop extras: Sleep, Diet, Life tabs + smart notifications. */
 (()=>{
 const APP_VERSION='1.1.0';
-const showErr=(w,e)=>{window.__xerr=(window.__xerr||'')+' ['+w+': '+(e&&e.message||e)+']';try{let d=document.getElementById('xerr');if(!d){d=document.createElement('div');d.id='xerr';d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#7a1020;color:#fff;font:12px monospace;padding:8px;max-height:30vh;overflow:auto';document.body.appendChild(d)}d.textContent='Hair Loop error: '+window.__xerr}catch(x){}};
+const showErr=(w,e)=>{window.__xerr=(window.__xerr||'')+' ['+w+': '+(e&&e.message||e)+']';try{console.error('HairLoop',w,e)}catch(x){}};
 window.addEventListener('error',e=>showErr('js',e.error||e.message));
 window.addEventListener('unhandledrejection',e=>showErr('promise',e.reason));
 try{
@@ -217,12 +217,12 @@ const h24=n=>{n=((n%1440)+1440)%1440;return pad(Math.floor(n/60))+':'+pad(n%60)}
 function lifeScore(){const t=TODAY(),d=dayOf(t),I=sleepInfo(),H=Object.values(get('hl:'+t,{})).filter(Boolean).length;
  const it=[['Hair routine',d?completion(t):null,d?pc(completion(t))+'%':''],['Protein',Math.min(prot(t)/tg(),1),prot(t)+' / '+tg()+' g'],['Sleep',I?I.score/100:null,I?I.score+' / 100':'no data'],['Meditation',Math.min(get('med:'+t,0)/10,1),get('med:'+t,0)+' / 10 min'],['Water',Math.min(get('wtr:'+t,0)/wGoal(),1),get('wtr:'+t,0)+' / '+wGoal()],['Habits',H/HAB.length,H+' / '+HAB.length]];
  const v=it.filter(x=>x[1]!=null);return{it,sc:v.length?Math.round(100*v.reduce((q,x)=>q+x[1],0)/v.length):0}}
-function setup(){if(!nat)return sec('Setup','<div class="warn">Install the APK on your phone for real notifications and phone sleep tracking.</div>');
+function setup(){if(!nat)return sec('Reminders','<div class="warn">Install the Android app to get real reminders and phone sleep tracking.</div>');
  const r=(l,ok,a,t)=>`<div class="row" style="margin:9px 0"><span>${l}</span>${ok?'<b style="color:var(--lav)">On</b>':`<button class="mini" data-x="${a}">${t||'Allow'}</button>`}</div>`;
- return sec('Setup',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Run in background (battery)',S.b=='on','batt')
- +`<p class="txt"><small>Scheduled reminders: <b>${S.pend}</b>${S.next?'. Next at '+new Date(S.next).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):''}${S.err?'<br>Error: '+E(S.err):''}</small></p>`
- +'<div class="row" style="gap:8px"><button class="ghost" data-x="resched">Reschedule now</button><button class="ghost" data-x="testn">Test in 1 min</button></div><button class="ghost" data-x="appset">Open app settings</button>'
- +'<pre class="note" style="white-space:pre-wrap;font-size:.7rem">'+E(S.diag||'')+'</pre><p class="note">Vivo needs all of these or it kills reminders when the app is closed: 1) Run in background above: Allow. 2) Settings, Apps, Autostart: Hair Loop on. 3) Settings, Battery, Background power consumption: Hair Loop, Allow. 4) Open recent apps, pull down or long press the Hair Loop card, tap Lock. 5) Never swipe Hair Loop away. 6) App notifications: allow all, show on lock screen.</p>'))}
+ return sec('Reminders',card(r('Notifications',S.n=='granted','perm')+r('Exact alarms',S.e=='granted','exact')+r('Run in background',S.b=='on','batt')
+ +`<p class="txt"><small>${S.pend?'<b>'+S.pend+'</b> reminders scheduled'+(S.next?'. Next: '+new Date(S.next).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):''):'Reminders are set up automatically from your plan.'}</small></p>`
+ +'<button class="ghost" data-x="appset">Open phone settings for Hair Loop</button>'
+ +'<p class="note">If reminders stop when the app is closed, allow background activity and autostart for Hair Loop in your phone battery settings.</p>'))}
 function vHome(){const {it,sc}=lifeScore(),I=sleepInfo(),al=advice(I).slice(0,2),le=get('lastexp',0),dd=le?Math.floor((Date.now()-le)/864e5):null;
  if(dd==null||dd>=7)al.push(dd==null?'You have never exported a backup. Open Data and export one, so reinstalling never loses your history.':`Last backup was ${dd} days ago. Export a fresh one in Data.`);
  return card(`<small>Life score today</small><div style="font-size:2.6rem;font-weight:700;line-height:1.1">${sc}</div>${it.map(x=>bar(x[0],x[1]||0,x[2])).join('')}`)+sec('Smart timing',card(tl()))+sec('Heads up',card(al.map(tx).join('')))+setup()}
@@ -415,7 +415,7 @@ const menu=mk(`<button class="xgl" id="xmenu" aria-label="Menu"><svg viewBox="0 
 [menu,ov,dr,fab,sh].forEach(e=>document.body.appendChild(e));
 const cur=()=>(typeof tab!='undefined'?tab:'plan');
 function drawer(){const c=cur(),T=(typeof TH!='undefined')?TH:[],ct=get('theme',0);
- dr.innerHTML=`<h3>Navigation</h3>`+NAV.map((n,i)=>`<button class="xi${n[0]==c?' on':''}" data-t="${n[0]}" style="--k:${i}">${ic(n[2])}${n[1]}</button>`).join('')+`<h3>App</h3><button class="xi" data-xf="account" style="--k:7">${ic('M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM4 22c0-4.4 3.6-8 8-8s8 3.6 8 8')}Account & Backup</button><button class="xi" data-xf="about" style="--k:8">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}About this app</button><button class="xi" data-xf="terms" style="--k:9">${ic('M6 2h9l5 5v15H6z')}Terms & Privacy</button><h3>Permissions</h3><button class="xi" data-xf="perms" style="--k:9">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}App Permissions</button><h3>Glass Themes</h3><div class="xth">${T.map((t,i)=>`<button class="${i==ct?'on':''}" data-a="theme" data-i="${i}" style="background:${t[2]};box-shadow:inset 0 0 0 4px ${t[8]}" aria-label="${t[0]}"></button>`).join('')}</div>`}
+ dr.innerHTML=`<h3>Navigation</h3>`+NAV.map((n,i)=>`<button class="xi${n[0]==c?' on':''}" data-t="${n[0]}" style="--k:${i}">${ic(n[2])}${n[1]}</button>`).join('')+`<h3>App</h3><button class="xi" data-xf="account" style="--k:7">${ic('M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM4 22c0-4.4 3.6-8 8-8s8 3.6 8 8')}Account & Backup</button><button class="xi" data-xf="products" style="--k:7">${ic('M5 7h14l-1.5 11a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7zM9 7a3 3 0 0 1 6 0')}My products</button><button class="xi" data-xf="about" style="--k:8">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}About this app</button><button class="xi" data-xf="terms" style="--k:9">${ic('M6 2h9l5 5v15H6z')}Terms & Privacy</button><h3>Permissions</h3><button class="xi" data-xf="perms" style="--k:9">${ic('M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z')}App Permissions</button><h3>Glass Themes</h3><div class="xth">${T.map((t,i)=>`<button class="${i==ct?'on':''}" data-a="theme" data-i="${i}" style="background:${t[2]};box-shadow:inset 0 0 0 4px ${t[8]}" aria-label="${t[0]}"></button>`).join('')}</div>`}
 const open=(f)=>{if(f=='dr')drawer();(f=='dr'?dr:sh).classList.add('on');ov.classList.add('on')},close=()=>{dr.classList.remove('on');sh.classList.remove('on');ov.classList.remove('on')};
 
 function openPermModal(){
@@ -436,7 +436,7 @@ window.aboutModal=aboutModal;function aboutModal(){
 window.accountModal=()=>accountModal();async function accountModal(){
  const C=window.Cloud;
  if(!C||!C.ready){
-  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Cloud backup is not set up yet. The app stays fully free and works offline on this phone without it. See the setup guide to turn it on in a few minutes.</p><button class="cta" style="margin-top:12px" data-xf="close">Close</button>`;
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Sign-in needs an internet connection. Your routine keeps working on this phone without it.</p><button class="cta" style="margin-top:12px" data-xf="close">Close</button>`;
   sh.dataset.m='account';open('sh');return;
  }
  const u=await C.currentUser();
@@ -445,7 +445,7 @@ window.accountModal=()=>accountModal();async function accountModal(){
   const adminLine=prof&&prof.is_admin?`<p class="note">You are marked as an admin on this account.</p>`:'';
   sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">Signed in as <b>${window.E((prof&&prof.username)||u.email||'')}</b>. Your data backs up to your own private account — only you can see it.</p>${adminLine}<button class="cta" style="margin-top:10px" data-x="cloudsync">Sync now</button><button class="ghost" style="margin-top:8px" data-x="cloudout">Sign out</button><p class="note" id="cloudmsg"></p>`;
  }else{
-  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">You're signed out. Close this and reopen the app to sign in again with an email code.</p><button class="cta" style="margin-top:10px" data-xf="close">Close</button>`;
+  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2>Account</h2><button class="mini quiet" data-xf="close">×</button></div><p class="txt">You are signed out. Restart the app to sign in again with an email code.</p><button class="cta" style="margin-top:10px" data-xf="close">Close</button>`;
  }
  sh.dataset.m='account';open('sh');
 }
@@ -457,7 +457,7 @@ window.termsModal=termsModal;function termsModal(){
  sh.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><h2>Terms &amp; Privacy</h2><small style="color:var(--mut)">Please read before using the medicines page</small></div><button class="mini quiet" data-xf="close">×</button></div>`
  +`<div class="st-list"><p class="txt"><b>This app gives general information only.</b> It is not medical advice and does not replace a dermatologist or doctor. Always consult a doctor before starting any medicine, including minoxidil or finasteride — this app never prescribes or recommends prescription treatment.</p>`
  +`<p class="txt">Routines, diet suggestions and products shown are general wellness information. Results vary between people. By using this app you agree you are using these suggestions at your own discretion and risk.</p>`
- +`<p class="txt">If you create an account, your profile and routine data are stored securely and only you can access your own data. You can delete your account and data at any time from Me &rarr; Account.</p>`
+ +`<p class="txt">If you create an account, your profile and routine data are stored securely and only you can access your own data. You can delete your cloud backup at any time from Account.</p>`
  +`<p class="txt">We do not sell your data. We do not request access to your app-usage history or any other app on your phone.</p></div>`
  +`<button class="cta" style="margin-top:14px" data-xf="close">Done</button>`;
  sh.dataset.m='terms';open('sh');
@@ -483,7 +483,7 @@ document.addEventListener('click',e=>{const t=e.target;
  if(t.closest('#xmenu')){open('dr');return}
  if(t.closest('#xfab')){fairyNow();return}
  if(t.closest('#xov')){close();return}
- const f=t.closest('[data-xf]');if(f){const a=f.dataset.xf;if(a=='close')close();if(a=='info')guide();if(a=='perms')openPermModal();if(a=='about')aboutModal();if(a=='terms')termsModal();if(a=='account')accountModal();if(a=='done'){close();markDone(f.dataset.id,TODAY());render()}if(a=='go'){tab=f.dataset.t;close();render()}return}
+ const f=t.closest('[data-xf]');if(f){const a=f.dataset.xf;if(a=='close')close();if(a=='info')guide();if(a=='perms')openPermModal();if(a=='about')aboutModal();if(a=='terms')termsModal();if(a=='account'){close();if(window.HLAccount)window.HLAccount.open();else accountModal()}if(a=='products'){close();if(window.HLCustom)window.HLCustom.manage()}if(a=='done'){close();markDone(f.dataset.id,TODAY());render()}if(a=='go'){tab=f.dataset.t;close();render()}return}
  if(t.closest('#xdr [data-t]')){setTimeout(close,100);return}
  if(t.closest('#xdr [data-a=theme]')){setTimeout(drawer,50);return}
  const fl=t.closest('.flame');if(fl){streakPop(fl)}});

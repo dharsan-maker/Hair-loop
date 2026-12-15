@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const get=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
-const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return 1}catch(e){alert('Storage is full. Export a backup in Me first.')}};
+const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return 1}catch(e){if(window.HL)HL.toast('Storage is full. Back up your data from Me first.','err');else alert('Storage is full. Export a backup in Me first.')}};
 const OIL=[1,5,7,11,13],KETO=[3,9],ROLL=[7,13],REC=[8,14],SL=['Front','Top','Crown','Side'];
 const NEED={oil:'oil',roll:'roller',sm:'serum',sn:'serum',tea:'tea',seed:'seeds',pow:'pow',fen:'fen'};
 const pad=n=>String(n).padStart(2,'0');
@@ -208,7 +208,7 @@ function vMeHome(){
   ${S('Dates',`<ul class="card"><li><button class="lr" data-a="calopen" data-mode="start"><span><b>Day 1 of your plan</b><small>${st?fmt(st,{day:'numeric',month:'long',year:'numeric'}):'Not set'}</small></span><i>›</i></button></li><li><button class="lr" data-a="calopen" data-mode="doc"><span><b>Doctor visit</b><small>${get('doc',null)?fmt(get('doc'),{day:'numeric',month:'long',year:'numeric'}):'Not set'}</small></span><i>›</i></button></li></ul>`)}
   ${S('Smart timings',`<ul class="card"><li><label class="t"><input type="checkbox" data-a="smart" ${get('smart',1)?'checked':''}>${CK}<span class="tx"><b>Learn my timings</b><small>Moves a reminder to the time you usually do it</small></span></label></li>${Object.keys(LEARN).map(id=>`<li class="pad"><b>${NM[id]}</b><p class="note" style="margin:2px 0 0">Was ${hm(hh(BASE[id]))}, now ${hm(LEARN[id])}</p></li>`).join('')}</ul><p class="note">After 4 days of ticking a task at a steady time, the reminder moves to match. Nothing moves if you keep to the plan.</p>${Object.keys(LEARN).length?'<button class="ghost" data-a="resetlearn">Forget learned times</button>':''}`)}
   ${S('Reminders',`<ul class="card"><li><label class="t ${get('chime',1)?'':'off'}"><input type="checkbox" data-a="chime" ${get('chime',1)?'checked':''}>${CK}<span class="tx"><b>In-app chime and pop-up</b><small>Plays a tune while the app is open</small></span></label></li>${'Notification' in window?'<li><button class="lr" data-a="notif"><span><b>Allow notifications</b><small>Shows a banner when a task is due</small></span><i>›</i></button></li>':''}${AL.map(a=>`<li class="lr"><span><b>${hm(pad(a[0])+':'+pad(a[1]))}</b><small>${a[2]}</small></span><a class="mini" href="${intent(a[0],a[1],a[2])}">Set alarm</a></li>`).join('')}</ul><p class="note">Set alarm opens your phone clock with the name filled in. It works on Android in Chrome. A web app cannot ring when it is closed.</p>`)}
-  ${S('Your data',`<p class="note" style="margin:0">Everything stays on this phone.</p><button class="ghost" data-a="export">Export backup (without photos)</button><button class="ghost red" data-a="reset">Erase all data</button>`)}</div>`;
+  ${S('Your data',`<p class="note" style="margin:0">Your routine is stored on this phone. Sign in from Account to keep a private cloud backup.</p><button class="ghost" data-a="export">Export backup (without photos)</button><button class="ghost red" data-a="reset">Erase all data</button>`)}</div>`;
 }
 
 const NAMES={roll:'Dermaroller',keto:'Ketoconazole wash',oil:'Oil session',wash:'Shampoo'};
@@ -471,7 +471,7 @@ document.addEventListener('click',e=>{
   if(x=='bed'){L.push({b:Date.now()});set('sleep',L)}
   if(x=='wake'&&L.length){L[L.length-1].w=Date.now();set('sleep',L)}
   if(x=='export'){const o={};for(let i=0;i<localStorage.length;i++){const n=localStorage.key(i);if(!n.startsWith('scan:'))o[n]=localStorage.getItem(n)}
-    const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));l.download='hair-loop-backup.json';l.click();return}
+    HLReport.saveText('hair-loop-backup.json',JSON.stringify(o),'Hair Loop backup').then(r=>{if(window.HL&&r&&r.msg)HL.toast(r.msg,r.ok?'ok':'err')});return}
   if(x=='reset'){if(!confirm('Erase all data on this phone?'))return;localStorage.clear();sel=TODAY();applyTheme()}
   render();
   if(fast){fast=0;toastFast()}

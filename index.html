@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Outfit:wght@600;700&family=Fraunces:wght@600;700&family=Playfair+Display:wght@600;700&family=IBM+Plex+Sans:wght@600;700&family=DM+Serif+Display&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <div id="splash"></div>
@@ -27,16 +28,21 @@
 <button data-t="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Me</button>
 </nav>
 <div id="toast"></div>
+<script src="hl-ui.js"></script>
 <script src="content.js"></script>
 <script src="app.js"></script>
 <script src="extra.js"></script>
 <script src="pro.js"></script>
-<!-- Optional cloud account (Supabase). Safe to load even before you
-     fill in supabase-config.js: Cloud.ready stays false and the app
-     works exactly as before, fully free and offline. -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="custom.js"></script>
+<script src="report.js"></script>
+<!-- Cloud account (Supabase). The library is bundled with the app so
+     sign-in also works on a first launch without internet; the CDN copy is
+     only a fallback for running the files in a plain browser. -->
+<script src="supabase.js"></script>
+<script>if(!window.supabase){document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')}</script>
 <script src="supabase-config.js"></script>
 <script src="cloud.js"></script>
+<script src="account.js"></script>
 <script src="gate.js"></script>
 </body>
 </html>

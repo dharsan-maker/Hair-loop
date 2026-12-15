@@ -1,111 +1,130 @@
-/* Hair Loop — optional cloud account (Supabase): email sign-in,
-   onboarding product survey, and backup/restore. The app keeps
-   working fully offline and free with no account at all; this file
-   only adds extra behaviour on top when the person chooses to sign
-   in. Nothing here ever touches data outside the signed-in user's
-   own rows (enforced server-side by supabase_schema.sql). */
+/* Hair Loop - cloud account (Supabase): email-code sign in, register,
+   product survey, custom products and backup/restore.
+   The app still works offline; cloud only adds sign-in and backup.
+   Every read/write is limited to the signed-in user's own rows
+   (enforced server-side by supabase_schema.sql). */
 (() => {
   const ready = !!(window.SUPABASE_URL && window.SUPABASE_ANON_KEY && window.supabase);
-  const sbc = ready ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY) : null;
+  const sbc = ready ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  }) : null;
   let user = null;
 
-  const BACKUP_SKIP_PREFIX = 'photo:'; // same rule as the existing free "Export backup"
-
+  const SKIP = ['photo:', 'scan:'];            // photos stay on the phone
+  const snapshotKeys = () => { const a = []; for (let i = 0; i < localStorage.length; i++) a.push(localStorage.key(i)); return a; };
   function localSnapshot() {
     const o = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k.startsWith(BACKUP_SKIP_PREFIX)) o[k] = localStorage.getItem(k);
-    }
+    snapshotKeys().forEach(k => { if (!SKIP.some(p => k.startsWith(p))) o[k] = localStorage.getItem(k); });
     return o;
   }
-  function applySnapshot(o) {
-    Object.keys(o).forEach(k => localStorage.setItem(k, o[k]));
-  }
+  function applySnapshot(o) { Object.keys(o).forEach(k => localStorage.setItem(k, o[k])); }
 
-  async function signUp(email, password, username) {
-    if (!sbc) throw new Error('Cloud sync is not set up yet.');
-    const { data, error } = await sbc.auth.signUp({ email, password, options: { data: { username } } });
-    if (error) throw error;
-    return data.user;
+  // Turn raw service errors into short messages a person can act on.
+  function friendly(e) {
+    const m = String((e && (e.message || e.error_description)) || e || '').toLowerCase();
+    const c = String((e && e.code) || '').toLowerCase();
+    if (c === 'otp_disabled' || m.includes('signups not allowed') || m.includes('user not found')) return { kind: 'noaccount', text: 'No account found for this email.' };
+    if (m.includes('error sending') || m.includes('sending confirmation') || m.includes('sending magic') || c === 'unexpected_failure' && m.includes('email')) return { kind: 'mail', text: 'We could not send the email right now. Please try again in a few minutes.' };
+    if (c === 'over_email_send_rate_limit' || m.includes('rate limit') || m.includes('security purposes')) return { kind: 'wait', text: 'Too many tries. Wait a minute, then ask for a new code.' };
+    if (m.includes('expired') || m.includes('invalid') && m.includes('token')) return { kind: 'code', text: 'That code is wrong or has expired. Check it or ask for a new one.' };
+    if (m.includes('invalid') && m.includes('email')) return { kind: 'email', text: 'That email address does not look right.' };
+    if (m.includes('failed to fetch') || m.includes('network') || m.includes('load failed')) return { kind: 'net', text: 'No internet connection. Connect and try again.' };
+    if (m.includes('invalid path')) return { kind: 'cfg', text: 'Sign-in is not configured correctly. Please update the app.' };
+    return { kind: 'other', text: 'Something went wrong. Please try again.' };
   }
-  async function signIn(email, password) {
-    if (!sbc) throw new Error('Cloud sync is not set up yet.');
-    const { data, error } = await sbc.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    user = data.user;
-    return user;
-  }
+  const fail = e => { const f = friendly(e); const x = new Error(f.text); x.kind = f.kind; return x; };
 
-  // One email = one account, no password to type or forget. Supabase
-  // sends a 6-digit code to that email (shouldCreateUser:true means a
-  // brand-new email becomes a brand-new account automatically — it
-  // can never collide with someone else's account since Supabase
-  // only ever has one user per email address).
-  async function requestCode(email) {
-    if (!sbc) throw new Error('Cloud sync is not set up yet.');
-    const { error } = await sbc.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-    if (error) throw error;
+  // create=false  -> sign-in only: an unknown email is refused (kind 'noaccount')
+  // create=true   -> register: a new email becomes a new account
+  async function requestCode(email, create) {
+    if (!sbc) throw fail('Failed to fetch');
+    const { error } = await sbc.auth.signInWithOtp({ email, options: { shouldCreateUser: !!create } });
+    if (error) throw fail(error);
   }
   async function verifyCode(email, token) {
-    if (!sbc) throw new Error('Cloud sync is not set up yet.');
+    if (!sbc) throw fail('Failed to fetch');
     const { data, error } = await sbc.auth.verifyOtp({ email, token, type: 'email' });
-    if (error) throw error;
+    if (error) throw fail(error);
     user = data.user;
-    const isNewUser = !!(user && user.created_at && user.last_sign_in_at &&
-      Math.abs(new Date(user.created_at) - new Date(user.last_sign_in_at)) < 5000 &&
-      (!user.user_metadata || !user.user_metadata.username));
-    return { user, isNewUser };
+    return { user };
   }
   async function setUsername(username) {
+    if (!sbc) return;
+    if (!user) await currentUser();
     if (!user) return;
-    await sbc.auth.updateUser({ data: { username } });
-    await sbc.from('profiles').upsert({ id: user.id, username });
+    try { await sbc.auth.updateUser({ data: { username } }); } catch (e) {}
+    try { await sbc.from('profiles').upsert({ id: user.id, username }); } catch (e) {}
   }
-  async function signOut() {
-    if (sbc) await sbc.auth.signOut();
-    user = null;
-  }
+  async function signOut() { try { if (sbc) await sbc.auth.signOut(); } catch (e) {} user = null; }
+
+  // Reads the saved session from the phone first, so a person who is
+  // already signed in is never sent back to sign-in just because the
+  // network is off.
   async function currentUser() {
     if (!sbc) return null;
-    const { data } = await sbc.auth.getUser();
-    user = data && data.user ? data.user : null;
+    try {
+      const { data } = await sbc.auth.getSession();
+      user = data && data.session ? data.session.user : null;
+    } catch (e) { user = null; }
     return user;
   }
+  const displayName = () => (user && user.user_metadata && user.user_metadata.username) || '';
 
-  // Reads this user's own profiles row (their own admin flag included —
-  // RLS lets them read only their own row here, nobody else's).
-  // is_admin is set manually by you in the Supabase Table Editor; the
-  // app itself never writes it, so a user can never grant it to themself.
   async function myProfile() {
     if (!user) return null;
-    const { data } = await sbc.from('profiles').select('username,is_admin').eq('id', user.id).maybeSingle();
-    return data;
+    try {
+      const { data } = await sbc.from('profiles').select('username').eq('id', user.id).maybeSingle();
+      return data;
+    } catch (e) { return null; }
   }
 
-  // Onboarding survey: which products the person already owns.
-  // SHOP[] comes from content.js — [id, category, label, defaultOwned, note]
+  // Products the person already has. SHOP[] = [id, category, label, defaultOwned, note]
   async function saveSurvey(ownedIds) {
-    if (!user) return;
     const H = JSON.parse(localStorage.getItem('have') || '{}');
     (window.SHOP || []).forEach(s => { H[s[0]] = ownedIds.includes(s[0]); });
     localStorage.setItem('have', JSON.stringify(H));
+    localStorage.setItem('onboarded', '1');
+    if (!user || !sbc) return;
     const rows = (window.SHOP || []).map(s => ({ user_id: user.id, product_id: s[0], have: ownedIds.includes(s[0]) }));
-    await sbc.from('user_products').upsert(rows);
-    await sbc.from('user_plans').upsert({ user_id: user.id, plan: { builtFrom: 'survey', ownedIds, at: Date.now() } });
+    try { await sbc.from('user_products').upsert(rows); } catch (e) {}
+    try { await sbc.from('user_plans').upsert({ user_id: user.id, plan: { builtFrom: 'survey', ownedIds, at: Date.now() } }); } catch (e) {}
   }
 
   async function pushBackup() {
-    if (!user) throw new Error('Sign in first.');
-    const { error } = await sbc.from('user_backups').upsert({ user_id: user.id, data: localSnapshot(), updated_at: new Date().toISOString() });
-    if (error) throw error;
+    if (!user) await currentUser();
+    if (!user) throw fail('Failed to fetch');
+    const at = new Date().toISOString();
+    const { error } = await sbc.from('user_backups').upsert({ user_id: user.id, data: localSnapshot(), updated_at: at });
+    if (error) throw fail(error);
+    localStorage.setItem('lastSync', at);
+    return at;
   }
   async function pullBackup() {
-    if (!user) throw new Error('Sign in first.');
-    const { data, error } = await sbc.from('user_backups').select('data').eq('user_id', user.id).maybeSingle();
-    if (error) throw error;
-    if (data && data.data) applySnapshot(data.data);
+    if (!user) await currentUser();
+    if (!user) throw fail('Failed to fetch');
+    const { data, error } = await sbc.from('user_backups').select('data,updated_at').eq('user_id', user.id).maybeSingle();
+    if (error) throw fail(error);
+    if (data && data.data && Object.keys(data.data).length) { applySnapshot(data.data); localStorage.setItem('lastSync', data.updated_at || new Date().toISOString()); return true; }
+    return false;
+  }
+  async function hasBackup() {
+    if (!user) await currentUser();
+    if (!user || !sbc) return false;
+    try {
+      const { data } = await sbc.from('user_backups').select('updated_at').eq('user_id', user.id).maybeSingle();
+      return !!data;
+    } catch (e) { return false; }
+  }
+  // Removes everything the app stored for this person in the cloud.
+  async function deleteCloudData() {
+    if (!user) await currentUser();
+    if (!user) throw fail('Failed to fetch');
+    for (const t of ['user_backups', 'user_plans', 'user_products']) {
+      const { error } = await sbc.from(t).delete().eq('user_id', user.id);
+      if (error) throw fail(error);
+    }
+    localStorage.removeItem('lastSync');
   }
 
-  window.Cloud = { ready, signUp, signIn, signOut, requestCode, verifyCode, setUsername, currentUser, myProfile, saveSurvey, pushBackup, pullBackup, user: () => user };
+  window.Cloud = { ready, requestCode, verifyCode, setUsername, signOut, currentUser, displayName, myProfile, saveSurvey, pushBackup, pullBackup, hasBackup, deleteCloudData, user: () => user };
 })();
