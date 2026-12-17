@@ -91,16 +91,19 @@
     let best = 0, run = 0; days.forEach(x => { if (x.c >= .7) { run++; best = Math.max(best, run); } else run = 0; });
     return { days, n, cons: days.filter(x => x.c >= .7).length, avg: avg(days.map(x => x.c)), doneSum: days.reduce((q, x) => q + x.done, 0), totalSum: days.reduce((q, x) => q + x.total, 0), prot: pd.length ? avg(pd.map(x => x.prot)) : null, protN: pd.length, sleep: sd.length ? avg(sd.map(x => x.sl)) : null, sleepN: sd.length, sleep7: sd.length ? sd.filter(x => x.sl >= 7).length / sd.length : null, best };
   }
+  const PRE = [['cr_', 'Hair routine (Halo)'], ['sk_', 'Skin care'], ['ex_', 'Exercise'], ['cw_', 'Water breaks']];
+  const GEN = { cr_: 'Fix the wash and massage days on the calendar and keep the same times.', sk_: 'Do skin care right after your bath and right before bed, the same two moments every day.', ex_: 'Keep the same days each week. On a busy day do 10 minutes instead of nothing.', cw_: 'Keep a bottle where you work or study and sip at every break.' };
   function groups(P) {
-    const acc = {}; GR.forEach(g => { acc[g[0]] = [0, 0]; });
+    const acc = {}, extra = {}; GR.forEach(g => { acc[g[0]] = [0, 0]; });
     const tod = { Morning: [0, 0], Daytime: [0, 0], Evening: [0, 0] }; const own = {};
     P.days.forEach(d => d.T.forEach(x => {
       const ok = d.D.includes(x[1]), g = GR.find(g => g[1].includes(x[1])), b = tod[grp(x[0])];
       if (g) { acc[g[0]][1]++; if (ok) acc[g[0]][0]++; }
       if (b) { b[1]++; if (ok) b[0]++; }
+      const pk = PRE.find(q => String(x[1]).indexOf(q[0]) === 0); if (pk) { const a = extra[pk[0]] = extra[pk[0]] || [0, 0]; a[1]++; if (ok) a[0]++; }
       if (String(x[1]).indexOf('cp_') === 0) { const o = own[x[1]] = own[x[1]] || { name: x[2], d: 0, t: 0 }; o.t++; if (ok) o.d++; }
     }));
-    return { rows: GR.map(g => ({ id: g[0], name: g[2], d: acc[g[0]][0], n: acc[g[0]][1], p: acc[g[0]][1] ? acc[g[0]][0] / acc[g[0]][1] : null })).filter(r => r.n > 0), tod: Object.keys(tod).map(k => [k, tod[k][1] ? tod[k][0] / tod[k][1] : null]), own: Object.values(own) };
+    return { rows: GR.map(g => ({ id: g[0], name: g[2], d: acc[g[0]][0], n: acc[g[0]][1], p: acc[g[0]][1] ? acc[g[0]][0] / acc[g[0]][1] : null })).concat(PRE.filter(q => extra[q[0]]).map(q => ({ id: q[0], name: q[1], d: extra[q[0]][0], n: extra[q[0]][1], p: extra[q[0]][1] ? extra[q[0]][0] / extra[q[0]][1] : null }))).filter(r => r.n > 0), tod: Object.keys(tod).map(k => [k, tod[k][1] ? tod[k][0] / tod[k][1] : null]), own: Object.values(own) };
   }
   function missedReasons(P) {
     const W = get('why', []), K = {}, from = P.days[0].s, to = P.days[P.days.length - 1].s; let skipped = 0, noAns = 0;
@@ -118,7 +121,7 @@
     const sc = S.score;
     A.push(sc == null ? 'Complete a few full days and the coach can give you detailed advice.' : sc >= 85 ? 'Excellent. Your routine is steady, which is what hair needs. Protect this pattern.' : sc >= 70 ? 'Good progress. A few small fixes below will lift your score further.' : sc >= 40 ? 'You are building the habit. Focus on the three fixes below before adding anything new.' : 'Start small. Do only the core steps for a week: fenugreek water, serum and lights out on time.');
     if (Q && P.avg != null && Q.avg != null) { const d = pc(P.avg) - pc(Q.avg); A.push(d >= 3 ? `Completion rose ${d} points against the previous period. Keep what changed.` : d <= -3 ? `Completion fell ${-d} points against the previous period. Look at the missed steps and reasons in this report.` : 'Completion is steady against the previous period.'); }
-    G.rows.filter(r => r.n >= 3 && r.p < .7).sort((a, b) => a.p - b.p).slice(0, 3).forEach(r => A.push(`${r.name} is at ${pc(r.p)}%. ${MANAGE[r.id] || ''}`));
+    G.rows.filter(r => r.n >= 3 && r.p < .7).sort((a, b) => a.p - b.p).slice(0, 3).forEach(r => A.push(`${r.name} is at ${pc(r.p)}%. ${MANAGE[r.id] || GEN[r.id] || ''}`));
     if (R.K.length) A.push(`Main reason for misses: ${R.K[0][0]} (${R.K[0][1]} times). ${RSFIX[R.K[0][0]] || ''}`);
     if (P.sleep != null && P.sleep < 7) A.push(`Average sleep is ${P.sleep.toFixed(1)} hours. Aim for 7 to 8. Short sleep raises stress and can increase shedding.`);
     const goal = Math.round(get('wtkg', 60) * 1.2);
@@ -239,7 +242,7 @@
     const ml = Object.values(miss).sort((a, b) => b.n - a.n).slice(0, 8);
     if (!ml.length) callout('No missed steps in this period. Excellent.', COL.ok);
     else {
-      table([{ h: 'Step', w: 130, bold: true }, { h: 'Missed', w: 54, align: 'right' }, { h: 'What it costs and how to fix it', w: CW - 184 }], ml.map(m => { const I = String(m.id).indexOf('cp_') === 0 ? ['A missed use breaks the pattern you set for this product.', 'Fixable', 'Set a phone reminder at its time and keep it where you will see it.'] : (IMP[m.id] || (typeof FOOD !== 'undefined' ? FOOD : ['', '', ''])); return [m.name, m.n + 'x', (I[0] || '') + ' Fix: ' + (I[2] || '')]; }), { size: 8.5 });
+      table([{ h: 'Step', w: 130, bold: true }, { h: 'Missed', w: 54, align: 'right' }, { h: 'What it costs and how to fix it', w: CW - 184 }], ml.map(m => { const gk = PRE.find(q => String(m.id).indexOf(q[0]) === 0), I = gk ? ['Part of your Halo routine, so a miss breaks the rhythm you set.', 'Fixable', GEN[gk[0]]] : String(m.id).indexOf('cp_') === 0 ? ['A missed use breaks the pattern you set for this product.', 'Fixable', 'Set a phone reminder at its time and keep it where you will see it.'] : (IMP[m.id] || (typeof FOOD !== 'undefined' ? FOOD : ['', '', ''])); return [m.name, m.n + 'x', (I[0] || '') + ' Fix: ' + (I[2] || '')]; }), { size: 8.5 });
       const total = R.K.reduce((q, x) => q + x[1], 0) + R.skipped + R.noAns;
       if (total) { para('Reasons given: ' + (R.K.map(x => x[0] + ' (' + x[1] + ')').join(', ') || 'none') + (R.skipped ? '. Skipped on purpose: ' + R.skipped : '') + (R.noAns ? '. No answer: ' + R.noAns : '') + '.', { size: 9.5, gap: 6 }); }
     }
@@ -264,6 +267,17 @@
     H1('Your routine details');
     const st = get('start', null), sp = Object.assign({ bed: '22:00', wake: '05:30' }, get('sp', {})), dp = get('dpref', { v: 'nv' });
     const kv = [['Plan started', st ? fm(st, { day: 'numeric', month: 'long', year: 'numeric' }) : 'not set'], ['Current loop', 'Loop ' + loopOf(TODAY()) + ', day ' + (dayOf(TODAY()) || '-') + ' of 14'], ['Doctor visit', get('doc', null) ? fm(get('doc'), { day: 'numeric', month: 'long', year: 'numeric' }) : 'not set'], ['Body weight', get('wtkg', 60) + ' kg (protein goal ' + goal + ' g)'], ['Sleep plan', 'bed ' + sp.bed + ', wake ' + sp.wake], ['Diet type', dp.v === 'veg' ? 'Vegetarian' : dp.v === 'egg' ? 'Vegetarian with eggs' : 'Non-vegetarian']];
+    const pr = window.HLCoach ? HLCoach.P() : {};
+    if (pr.done) {
+      const ag = HLCoach.ageOf(pr.dob), wa = HLCoach.water(pr);
+      kv.push(['Halo routine', pr.mode === 'normal' ? (pr.rname || 'Normal routine') + ' (normal)' : pr.mode === 'custom' ? (pr.rname || 'My routine') + ' (custom)' : '14-day Loop']);
+      kv.push(['About you', [ag != null ? ag + ' years' : '', pr.gender || '', pr.scalp ? pr.scalp + ' scalp' : '', pr.hair ? pr.hair + ' hair' : ''].filter(Boolean).join(', ') || '-']);
+      if ((pr.concerns || []).length) kv.push(['Hair concerns', pr.concerns.join(', ')]);
+      if (pr.skin && pr.skin.on) kv.push(['Skin care', (pr.skin.type || 'type not set') + (pr.skin.concerns && pr.skin.concerns.length ? ', ' + pr.skin.concerns.join(', ') : '')]);
+      if (pr.ex && pr.ex.on) kv.push(['Exercise', (pr.ex.days || '-') + ' days a week, ' + (pr.ex.min || '-') + ' min, ' + (pr.ex.goal || '')]);
+      if (pr.day && pr.day.role) kv.push(['Daily life', pr.day.role + (pr.day.ws ? ', ' + pr.day.ws + ' to ' + pr.day.we : '') + (pr.day.trv ? ', travel ' + pr.day.trv + ' min' : '')]);
+      if (wa) kv.push(['Water guide', 'about ' + wa.L.toFixed(1) + ' L of fluids a day']);
+    }
     table([{ h: 'Detail', w: 150, bold: true }, { h: 'Value', w: CW - 150 }], kv);
     const dl = (arr) => arr.join(', ');
     const sched = [['Oil sessions', 'Days ' + dl(OIL)], ['Ketoconazole wash', 'Days ' + dl(KETO)], ['Dermaroller', 'Days ' + dl(ROLL)], ['Recovery (no wash)', 'Days ' + dl(REC)], ['Shampoo', 'Other odd days']];

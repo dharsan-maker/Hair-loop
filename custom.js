@@ -61,7 +61,7 @@
     let touched = !!cur;
     const guess = n => { n = n.toLowerCase(); return /shampoo|wash|cleanser|soap/.test(n) ? 'shampoo' : /serum|tonic|spray|minox/.test(n) ? 'serum' : /oil/.test(n) ? 'oil' : /tablet|capsule|vitamin|biotin|supplement|gummy|zinc|iron|omega/.test(n) ? 'supp' : /tea|juice|drink|powder|seed|nuts|food|shake/.test(n) ? 'food' : /roller|comb|brush|device|massager|laser/.test(n) ? 'tool' : null; };
     draw();
-    body.addEventListener('change', e => { if (e.target.id === 'cp_name' && !touched) { grab(); const g = guess(f.name); if (g && g !== f.cat) { const was = cat(f.cat)[3]; f.cat = g; if (!cur && f.time === was) f.time = cat(g)[3]; draw(); } } });
+    body.addEventListener('change', e => { if (e.target.id === 'cp_name' && !touched) { const g = guess(e.target.value); if (g && g !== f.cat) { const was = cat(f.cat)[3]; f.cat = g; body.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === g)); const ti = body.querySelector('#cp_time'); if (!cur && ti && ti.value === was) { ti.value = cat(g)[3]; f.time = ti.value; } } } });
     body.addEventListener('click', e => {
       const c = e.target.closest('[data-cat]'), q = e.target.closest('[data-freq]'), d = e.target.closest('[data-day]');
       if (c) { touched = true; grab(); const was = cat(f.cat)[3]; f.cat = c.dataset.cat; if (!cur && f.time === was) f.time = cat(f.cat)[3]; draw(); }

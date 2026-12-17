@@ -107,3 +107,22 @@ create policy "admin reads all profiles" on public.profiles
 
 revoke insert, update on public.profiles from anon, authenticated;
 grant insert (id, username), update (username) on public.profiles to authenticated;
+
+-- ---------------------------------------------------------------
+-- Account deletion from the app ("Delete account and start again").
+-- Removes the signed-in user; their rows in the app tables are removed
+-- by the cascade on auth.users. Safe to run more than once.
+-- ---------------------------------------------------------------
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

@@ -26,6 +26,7 @@
 
   function show(existingUser) {
     const C = window.Cloud;
+    let isNew = false;
     const wrap = document.createElement('div');
     wrap.className = 'hlg'; wrap.id = 'hlgate';
     document.body.appendChild(wrap);
@@ -117,7 +118,9 @@
 
     // After a valid code: new device with a backup -> restore, then continue.
     async function afterVerify() {
-      if (mode === 'register' && name) await C.setUsername(name);
+      const old = C.user() && C.user().created_at && (Date.now() - new Date(C.user().created_at).getTime()) > 10 * 60 * 1000;
+      if (mode === 'register' && old) { mode = 'login'; window.HL.toast('This email already has an account, so we signed you in.', 'info'); }
+      else if (mode === 'register' && name) await C.setUsername(name);
       const haveLocal = !!localStorage.getItem('start');
       if (!haveLocal && mode === 'login') {
         try { restored = await C.pullBackup(); } catch (e) { restored = false; }
@@ -128,7 +131,7 @@
 
     function next() {
       if (!C.displayName() && !name) return askName();
-      if (localStorage.getItem('onboarded') !== '1') return survey();
+      if (localStorage.getItem('onboarded') !== '1') { isNew = true; return survey(); }
       if (localStorage.getItem('termsAgreed') !== '1') return terms();
       finish();
     }
@@ -175,7 +178,7 @@
     function finish() {
       const who = (C.displayName() || name || '').split(' ')[0];
       wrap.style.transition = 'opacity .3s'; wrap.style.opacity = '0';
-      setTimeout(() => { wrap.remove(); if (restored) location.reload(); else { try { window.render && window.render(); } catch (e) {} window.HL.toast(who ? 'Welcome, ' + who : 'You are signed in', 'ok'); } }, 280);
+      setTimeout(() => { wrap.remove(); if (restored) location.reload(); else { try { window.render && window.render(); } catch (e) {} window.HL.toast(who ? 'Welcome, ' + who : 'You are signed in', 'ok'); if (isNew && window.HLCoach) window.HLCoach.maybeStart(); } }, 280);
     }
 
     if (existingUser) { mode = 'login'; email = existingUser.email || ''; next(); } else renderEmail();

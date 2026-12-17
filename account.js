@@ -32,6 +32,7 @@
         <div class="hl-sec">Account actions</div>
         <button class="hl-btn ghost" data-ac="out">Sign out</button>
         <button class="hl-btn ghost danger" data-ac="wipe" style="margin-top:10px">Delete my cloud backup</button>
+        <button class="hl-btn ghost danger" data-ac="delacc" style="margin-top:10px">Delete account and start again</button>
         <p class="hl-note">Signing out keeps your routine on this phone. Deleting the cloud backup removes the copy stored in your account.</p>`;
     };
     draw();
@@ -51,6 +52,13 @@
       if (a === 'out') {
         if (!await window.HL.confirmBox('Sign out?', 'Your routine stays on this phone. Sign in again any time with an email code.', 'Sign out')) return;
         await C.signOut(); localStorage.removeItem('termsAgreed'); localStorage.removeItem('onboarded'); location.reload();
+      }
+      if (a === 'delacc') {
+        if (!await window.HL.confirmBox('Delete your account?', 'Your account and cloud backup are removed for good. You can then register again from the beginning.', 'Continue', true)) return;
+        if (!await window.HL.confirmBox('Are you sure?', 'This cannot be undone. Data on this phone is erased too, so back it up first if you need it.', 'Delete everything', true)) return;
+        busy(true);
+        try { await C.deleteAccount(); localStorage.clear(); window.HL.toast('Account deleted. Starting fresh...', 'ok'); setTimeout(() => location.reload(), 900); }
+        catch (er) { busy(false); msg('err', er.message); }
       }
       if (a === 'wipe') {
         if (!await window.HL.confirmBox('Delete cloud backup?', 'Your saved copy in the cloud is removed. Data on this phone is not touched.', 'Delete', true)) return;

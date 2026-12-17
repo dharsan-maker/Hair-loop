@@ -25,6 +25,7 @@
     const c = String((e && e.code) || '').toLowerCase();
     if (c === 'otp_disabled' || m.includes('signups not allowed') || m.includes('user not found')) return { kind: 'noaccount', text: 'No account found for this email.' };
     if (m.includes('error sending') || m.includes('sending confirmation') || m.includes('sending magic') || c === 'unexpected_failure' && m.includes('email')) return { kind: 'mail', text: 'We could not send the email right now. Please try again in a few minutes.' };
+    if (c === 'pgrst202' || m.includes('could not find the function')) return { kind: 'cfg', text: 'Account deletion is not switched on yet. Run the latest supabase_schema.sql, then try again.' };
     if (c === 'over_email_send_rate_limit' || m.includes('rate limit') || m.includes('security purposes')) return { kind: 'wait', text: 'Too many tries. Wait a minute, then ask for a new code.' };
     if (m.includes('expired') || m.includes('invalid') && m.includes('token')) return { kind: 'code', text: 'That code is wrong or has expired. Check it or ask for a new one.' };
     if (m.includes('invalid') && m.includes('email')) return { kind: 'email', text: 'That email address does not look right.' };
@@ -126,5 +127,14 @@
     localStorage.removeItem('lastSync');
   }
 
-  window.Cloud = { ready, requestCode, verifyCode, setUsername, signOut, currentUser, displayName, myProfile, saveSurvey, pushBackup, pullBackup, hasBackup, deleteCloudData, user: () => user };
+  // Permanently removes the account and everything stored for it in the cloud.
+  async function deleteAccount() {
+    if (!user) await currentUser();
+    if (!user) throw fail('Failed to fetch');
+    const { error } = await sbc.rpc('delete_my_account');
+    if (error) throw fail(error);
+    await signOut();
+  }
+
+  window.Cloud = { deleteAccount, ready, requestCode, verifyCode, setUsername, signOut, currentUser, displayName, myProfile, saveSurvey, pushBackup, pullBackup, hasBackup, deleteCloudData, user: () => user };
 })();
