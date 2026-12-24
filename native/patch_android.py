@@ -27,7 +27,8 @@ perms = [
     'VIBRATE',
     'WAKE_LOCK',
     'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
-    'FOREGROUND_SERVICE'
+    'FOREGROUND_SERVICE',
+    'RECORD_AUDIO'
 ]
 add = ''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if p not in x)
 x = x.replace('<application', add + '    <application', 1)
