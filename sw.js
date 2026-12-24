@@ -1,4 +1,4 @@
-const C='hair-loop-v23';
+const C='hair-loop-v24';
 const ASSETS=[
   './','index.html','style.css','ui.css','yushi-noimg.css','hl-ui.js','content.js','app.js','extra.js',
   'pro.js','custom.js','coach.js','report.js','exercise-skin.js','yushi.js',

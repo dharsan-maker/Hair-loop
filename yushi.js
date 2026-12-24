@@ -1,270 +1,136 @@
-/* Hair Loop: Yushi AI Voice Assistant (WebSocket + Piper TTS + Local Fallback) */
+/* Hair Loop: Yushi voice agent. Uses app.js globals: get,set,TODAY,tasks,dayOf,markDone,render,tab */
 (()=>{
-const YUSHI_WS_KEY = 'hl_yushi_ws_url';
-const YUSHI_HIST_KEY = 'hl_yushi_history';
-let ws = null, wsState = 'offline', listening = false, recog = null, audioCtx = null;
+const HK='hl_yushi_history', LK='hl_yushi_lang';
+const P=()=>(window.Capacitor&&window.Capacitor.Plugins)||{};
+let live=false, busy=false, pending=null, lastMark=null, timer=null, recog=null, state='Tap the orb or type';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hist=()=>get(HK,[{role:'ai',text:'வணக்கம் Dharsan சார். என்ன செய்யணும்?'}]);
+const push=(role,text)=>set(HK,[...hist(),{role,text}].slice(-40));
+const paint=s=>{if(s)state=s;if(tab==='yushi')render()};
 
-const getHist = () => get(YUSHI_HIST_KEY, [
-  { role: 'ai', text: 'Vanakkam! I am Yushi, your Hair Loop assistant. Tell me what you ate (e.g. "3 idli 2 dates") or say "serum applied, mark it".' }
-]);
-const pushHist = (role, text) => {
-  const h = getHist();
-  h.push({ role, text, t: Date.now() });
-  set(YUSHI_HIST_KEY, h.slice(-40));
-};
-
-// Local smart food protein/fiber estimator (instant offline fallback)
-const FOOD_DB = [
-  { k: ['idli'], name: 'Idli', p: 2.0, f: 0.7, cal: 58 },
-  { k: ['dosa'], name: 'Dosa', p: 3.0, f: 1.0, cal: 133 },
-  { k: ['egg', 'muttai'], name: 'Egg', p: 6.0, f: 0.0, cal: 72 },
-  { k: ['date', 'dates', 'perichampazham', 'பேரிச்சம்பழம்'], name: 'Dates', p: 0.5, f: 1.6, cal: 66 },
-  { k: ['banana', 'vazhaipazham'], name: 'Banana', p: 1.3, f: 3.1, cal: 105 },
-  { k: ['roti', 'chapati'], name: 'Roti', p: 3.0, f: 1.9, cal: 104 },
-  { k: ['oats'], name: 'Oats (serving)', p: 5.0, f: 4.0, cal: 150 },
-  { k: ['milk', 'paal'], name: 'Milk (glass)', p: 8.0, f: 0.0, cal: 150 },
-  { k: ['curd', 'thayir'], name: 'Curd (bowl)', p: 7.0, f: 0.0, cal: 110 },
-  { k: ['soya'], name: 'Soya chunks', p: 16.0, f: 4.0, cal: 105 },
-  { k: ['almond', 'badam'], name: 'Almonds (10)', p: 3.0, f: 1.5, cal: 70 },
-  { k: ['chicken'], name: 'Chicken (100g)', p: 27.0, f: 0.0, cal: 165 }
-];
-
-// Hair Loop task keyword mapper for voice-controlled marking
-const TASK_MAP = [
-  { id: 'fen', words: ['fenugreek', 'venthayam', 'வெந்தயம்'] },
-  { id: 'pow', words: ['powder', 'moringa', 'leaf', 'முருங்கை'] },
-  { id: 'oil', words: ['oil', 'rosemary', 'எண்ணெய்'] },
-  { id: 'bath', words: ['bath', 'shampoo', 'wash', 'keto', 'குளி', 'ஷாம்பூ'] },
-  { id: 'sm', words: ['morning serum', 'am serum'] },
-  { id: 'sn', words: ['night serum', 'bedtime serum'] },
-  { id: 'serum', words: ['serum', 'cuticapil', 'சீரம்'] },
-  { id: 'seed', words: ['seed', 'seeds', 'flax', 'chia', 'pumpkin', 'விதை'] },
-  { id: 'tea', words: ['green tea', 'tea', 'டீ'] },
-  { id: 'roll', words: ['roller', 'dermaroller', 'derma', 'ரோலர்'] },
-  { id: 'mas', words: ['massage', 'மசாஜ்'] },
-  { id: 'soak', words: ['soak', 'ஊற'] },
-  { id: 'bed', words: ['sleep', 'bed', 'lights out', 'தூங்க'] }
-];
-
-function executeLocalTool(text) {
-  const low = text.toLowerCase();
-  const t = typeof TODAY === 'function' ? TODAY() : new Date().toISOString().slice(0,10);
-  const actions = [];
-
-  // 1. Check task completion commands
-  if (/done|mark|finish|complete|applied|முடிச்சிட்டேன்|மார்க்|அப்ளை/.test(low)) {
-    TASK_MAP.forEach(item => {
-      if (item.words.some(w => low.includes(w))) {
-        let tid = item.id;
-        if (tid === 'serum') tid = (new Date().getHours() < 15) ? 'sm' : 'sn';
-        if (typeof markDone === 'function') markDone(tid, t);
-        actions.push(`Marked task "${tid}" complete`);
-      }
-    });
-  }
-
-  // 2. Check meal logging (e.g., "3 idli 2 dates")
-  let totP = 0, totF = 0, logged = [];
-  FOOD_DB.forEach(food => {
-    const matched = food.k.find(k => low.includes(k));
-    if (matched) {
-      const re = new RegExp('(\d+)\s*' + matched, 'i');
-      const m = low.match(re);
-      const qty = m ? Math.min(20, parseInt(m[1], 10)) : 1;
-      totP += food.p * qty;
-      totF += food.f * qty;
-      logged.push(`${qty}× ${food.name}`);
-    }
-  });
-  if (logged.length > 0) {
-    const mlKey = 'hl_meals:' + t;
-    const prev = get(mlKey, []);
-    prev.push({ items: logged, protein: +totP.toFixed(1), fiber: +totF.toFixed(1), at: Date.now() });
-    set(mlKey, prev);
-    actions.push(`Logged meal: ${logged.join(', ')} (~${totP.toFixed(1)}g protein, ~${totF.toFixed(1)}g fiber)`);
-  }
-
-  return actions;
+async function speak(text){
+  try{
+    if(P().TextToSpeech){await P().TextToSpeech.speak({text,lang:'ta-IN',rate:1,pitch:.85});return}
+    if(!window.speechSynthesis)return;
+    await new Promise(done=>{const u=new SpeechSynthesisUtterance(text);u.lang='ta-IN';u.pitch=.85;u.onend=u.onerror=done;speechSynthesis.cancel();speechSynthesis.speak(u);setTimeout(done,12000)});
+  }catch(e){}
 }
 
-function speakLocal(text) {
-  try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-IN';
-      u.rate = 1.05;
-      window.speechSynthesis.speak(u);
-    }
-  } catch (e) {}
+async function listen(){
+  const language=get(LK,'en-IN'), N=P().SpeechRecognition;
+  if(N){
+    const perm=await N.requestPermissions();
+    if(perm.speechRecognition!=='granted')throw new Error('Microphone permission கொடுங்க சார்');
+    const r=await N.start({language,maxResults:1,popup:false,partialResults:false});
+    return (r&&r.matches&&r.matches[0])||'';
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)throw new Error('இந்த phone-ல voice கிடைக்கல சார். Type பண்ணுங்க');
+  return new Promise(res=>{let out='';recog=new SR();recog.lang=language;recog.onresult=e=>out=e.results[0][0].transcript;recog.onend=()=>res(out);recog.onerror=()=>{};recog.start()});
 }
 
-function playPCM(arrayBuf) {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 22050 });
-    const int16 = new Int16Array(arrayBuf);
-    const f32 = new Float32Array(int16.length);
-    for (let i = 0; i < int16.length; i++) f32[i] = int16[i] / 32768;
-    const buf = audioCtx.createBuffer(1, f32.length, 22050);
-    buf.getChannelData(0).set(f32);
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    src.connect(audioCtx.destination);
-    src.start();
-  } catch (e) {}
+const list=()=>tasks(dayOf(TODAY()),TODAY());
+const doneIds=()=>get('done:'+TODAY(),[]);
+const ALIAS={fen:['fenugreek','venthayam','வெந்தய'],pow:['powder','moringa','பவுடர்','முருங்க'],oil:['oil','ஆயில்','எண்ணெய்'],bath:['bath','wash','shampoo','குளி','ஷாம்பூ'],hyd:['water','தண்ணி','தண்ணீர்'],brsh:['brush','பிரஷ்','பல்']};
+function findTask(s){
+  const all=list();
+  for(const id in ALIAS)if(ALIAS[id].some(w=>s.includes(w))){const t=all.find(x=>x[1]===id);if(t)return t}
+  if(/serum|சீரம்/.test(s)){const m=all.filter(x=>/serum/i.test(x[2]));return /night|ராத்திரி|இரவு/.test(s)?m[m.length-1]:/morning|காலை/.test(s)?m[0]:m[new Date().getHours()<15?0:m.length-1]}
+  return all.find(x=>s.includes(x[2].toLowerCase()));
 }
 
-function connectWS() {
-  const url = get(YUSHI_WS_KEY, '').trim();
-  if (!url) { wsState = 'local'; return; }
-  try {
-    if (ws) ws.close();
-    wsState = 'connecting';
-    ws = new WebSocket(url);
-    ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { wsState = 'online'; if (tab === 'yushi') render(); };
-    ws.onclose = () => { wsState = 'offline'; if (tab === 'yushi') render(); };
-    ws.onerror = () => { wsState = 'offline'; if (tab === 'yushi') render(); };
-    ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) {
-        playPCM(ev.data);
-      } else {
-        try {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === 'tool_executed' && msg.command) {
-            const res = executeLocalTool(msg.command);
-            if (res.length) pushHist('tool', '✓ ' + res.join(' · '));
-          }
-          if (msg.type === 'assistant_text' && msg.text) {
-            pushHist('ai', msg.text);
-          }
-          if (tab === 'yushi') render();
-        } catch (e) {}
-      }
-    };
-  } catch (e) { wsState = 'offline'; }
+const FOOD=[['Idli',/idli|இட்லி/,2,.7],['Dosa',/dosa|தோசை/,3,1],['Egg',/\beggs?\b|muttai|முட்டை/,6,0],['Dates',/\bdates?\b|பேரீச்ச|பேரிச்ச/,.5,1.6],['Banana',/banana|வாழைப்பழ/,1.3,3.1],['Roti',/roti|chapati|சப்பாத்தி/,3,1.9],['Milk',/\bmilk\b|\bpaal\b|பால்/,8,0],['Curd',/\bcurd\b|thayir|தயிர்/,7,0],['Soya',/soya|சோயா/,16,4],['Chicken (100g)',/chicken|சிக்கன்/,27,0]];
+function meal(s){
+  const items=[];let p=0,f=0;
+  for(const [name,re,pr,fi] of FOOD){
+    const m=s.match(re);if(!m)continue;
+    const n=s.slice(0,m.index).match(/(\d+)\s*$/);const q=n?Math.min(20,+n[1]):1;
+    items.push(q+'× '+name);p+=pr*q;f+=fi*q;
+  }
+  if(!items.length)return null;
+  const k='hl_meals:'+TODAY();set(k,[...get(k,[]),{items,protein:+p.toFixed(1),fiber:+f.toFixed(1),at:Date.now()}]);
+  return `${items.join(', ')} log பண்ணிட்டேன் சார். Protein சுமார் ${p.toFixed(0)} grams.`;
 }
 
-function handleUserInput(raw) {
-  const text = String(raw || '').trim();
-  if (!text) return;
-  pushHist('user', text);
-
-  // Execute instant local tool updates on Hair Loop state
-  const localActions = executeLocalTool(text);
-  if (localActions.length) {
-    pushHist('tool', '✓ ' + localActions.join(' · '));
-  }
-
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type: 'user_transcript', text }));
-  } else {
-    let reply = '';
-    if (localActions.length) {
-      reply = 'Got it! ' + localActions.join('. ') + '.';
-    } else if (/status|summary|today|streak/i.test(text)) {
-      const t = typeof TODAY === 'function' ? TODAY() : new Date().toISOString().slice(0,10);
-      const dCount = (get('done:' + t, []) || []).length;
-      reply = `Today you have completed ${dCount} routine tasks. Your current streak is ${typeof streak === 'function' ? streak() : 0} days.`;
-    } else {
-      reply = 'Saved locally. Connect your free Hugging Face Spaces WebSocket URL below for live Groq/Gemini + Piper TTS voice replies.';
-    }
-    pushHist('ai', reply);
-    speakLocal(reply);
-  }
-  render();
+const stopTimer=()=>{clearInterval(timer);timer=null};
+function countdown(sec){
+  stopTimer();const end=Date.now()+sec*1000;let last=sec;
+  timer=setInterval(()=>{
+    const left=Math.ceil((end-Date.now())/1000);if(left>=last)return;last=left;
+    if(left<=0){stopTimer();paint('Time முடிஞ்சது');speak('Time முடிஞ்சது சார்')}
+    else{paint(left+' s');if(left<=10)speak(String(left))}
+  },250);
 }
 
-function startVoice() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    pushHist('ai', 'Speech recognition is unavailable in this WebView — type your message below.');
-    render();
-    return;
+const unmark=id=>set('done:'+TODAY(),doneIds().filter(x=>x!==id));
+const ask=(q,run)=>{pending=run;return q};
+
+function one(s){
+  if(/stop|cancel|நிறுத்து|ஸ்டாப்/.test(s)){stopTimer();live=false;return 'நிறுத்திட்டேன் சார்.'}
+  const num=s.match(/\d+/);
+  if(/count ?down|timer|கவுண்ட்|டைமர்/.test(s)){
+    const n=num?+num[0]:10, sec=/min|நிமிட|மினிட்/.test(s)?n*60:n;countdown(Math.min(sec,7200));return `${n} ${sec===n?'seconds':'minutes'} ஆரம்பிச்சுட்டேன் சார்.`}
+  if(/undo|திரும்ப/.test(s)&&lastMark){unmark(lastMark);lastMark=null;return 'Undo பண்ணிட்டேன் சார்.'}
+  const nav=[['plan',/plan|home|பிளான்/],['learn',/learn/],['shop',/shop|ஷாப்/],['meds',/meds|medicine|மருந்து/],['me',/profile|\bme page/]].find(x=>x[1].test(s));
+  if(nav&&/open|go|show|ஓபன்|போ|காட்டு/.test(s)){tab=nav[0];render();return nav[0]+' page திறந்துட்டேன் சார்.'}
+  if(/exercise|workout|எக்ஸசைஸ்/.test(s)&&/open|ஓபன்|காட்டு/.test(s)&&window.HLCoach){window.HLCoach.area('ex');return 'Exercise page திறந்துட்டேன் சார்.'}
+  if(/clear (chat|history)/.test(s))return ask('Chat-ஐ அழிச்சிடலாமா சார்?',()=>{set(HK,[]);return 'அழிச்சிட்டேன் சார்.'});
+  const un=/unmark|not done|remove mark|பண்ணல|எடுத்துடு/.test(s);
+  const mark=un||/done|mark|finish|complete|applied|முடிச்ச|முடிஞ்ச|மார்க்|போட்டுட்ட|குடிச்ச/.test(s);
+  if(mark){
+    if(/\ball\b|everything|எல்லா/.test(s)&&!un)return ask('இன்னைக்கு எல்லா task-ஐயும் mark பண்ணிடலாமா சார்?',()=>{list().forEach(t=>markDone(t[1],TODAY()));return 'எல்லாம் mark பண்ணிட்டேன் சார்.'});
+    const t=findTask(s);if(!t)return 'எந்த task-ன்னு தெரியல சார். பேரைச் சொல்லுங்க.';
+    if(un)return ask(`${t[2]} mark-ஐ எடுத்துடலாமா சார்?`,()=>{unmark(t[1]);return 'எடுத்துட்டேன் சார்.'});
+    markDone(t[1],TODAY());lastMark=t[1];return `${t[2]} mark பண்ணிட்டேன் சார்.`;
   }
-  if (listening && recog) { recog.stop(); return; }
-  recog = new SR();
-  recog.lang = 'en-IN';
-  recog.interimResults = false;
-  listening = true;
-  render();
-  recog.onresult = e => {
-    const t = e.results[0][0].transcript;
-    listening = false;
-    handleUserInput(t);
-  };
-  recog.onerror = () => { listening = false; render(); };
-  recog.onend = () => { listening = false; render(); };
-  recog.start();
+  if(/next|அடுத்த/.test(s)){const t=list().find(x=>!doneIds().includes(x[1]));return t?`அடுத்தது ${t[2]}, நேரம் ${t[0]} சார்.`:'இன்னைக்கு எல்லாம் முடிஞ்சது சார்.'}
+  if(/status|progress|streak|எவ்வளவு/.test(s)){const a=list();return `${a.length}-ல ${a.filter(x=>doneIds().includes(x[1])).length} முடிஞ்சது சார். Streak ${streak()} நாள்.`}
+  return meal(s);
 }
 
-function vYushi() {
-  const hist = getHist();
-  const wsUrl = get(YUSHI_WS_KEY, '');
-  const badge = wsState === 'online' ? 'Cloud Live' : (wsUrl ? 'Offline (Local Mode)' : 'Local Mode');
-  return `
-  <div class="hd"><h1>Yushi AI</h1><p>Voice assistant · ${badge}</p></div>
-  <div class="sheet">
-    <div class="card pad" style="text-align:center">
-      <button class="yushi-orb${listening?' listening':''}" data-ya="mic" aria-label="Speak to Yushi">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1b1233" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
-      </button>
-      <p class="note" style="margin-top:4px">${listening ? 'Listening... tap to stop' : 'Tap the orb to speak, or type below'}</p>
-    </div>
-
-    <div class="sec">
-      <h2>Conversation</h2>
-      <div class="card pad" style="max-height:46vh;overflow-y:auto">
-        ${hist.map(m => `<div class="yushi-bubble ${m.role}">${String(m.text).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`).join('')}
-      </div>
-      <div class="row" style="margin-top:10px;gap:8px">
-        <input id="yushi-in" type="text" placeholder="e.g. 3 idli 2 dates / serum applied mark it" style="flex:1;padding:12px;border-radius:14px;background:var(--s1);color:var(--ink);border:1px solid var(--line);font:inherit">
-        <button class="mark" data-ya="send">Send</button>
-      </div>
-    </div>
-
-    <div class="sec">
-      <h2>Cloud Voice Server (Free Hugging Face)</h2>
-      <div class="card pad">
-        <input id="yushi-ws" type="text" value="${wsUrl}" placeholder="wss://YOUR-USER-yushi.hf.space/ws/yushi/default" style="width:100%;padding:10px;border-radius:10px;background:var(--s2);color:var(--ink);border:1px solid var(--line);font:inherit">
-        <div class="row" style="margin-top:10px;gap:8px">
-          <button class="cta" data-ya="savews">Connect</button>
-          <button class="ghost" style="margin:0" data-ya="clear">Clear Chat</button>
-        </div>
-      </div>
-    </div>
-  </div>`;
+async function handle(raw){
+  const text=String(raw||'').trim();if(!text)return;
+  push('user',text);const s=text.toLowerCase();let out;
+  if(pending){
+    const yes=/^(yes|ok|okay|ஆமா|ஆம்|சரி|ஓகே|பண்ணு)/.test(s);const run=pending;pending=null;
+    out=yes?run():'சரி சார், மாத்தல.';
+  }else{
+    const got=[];
+    for(const part of s.split(/,| and | then |அப்புறம்/)){if(!part.trim())continue;const r=one(part);if(r)got.push(r);if(pending)break}
+    out=got.join(' ')||'புரியல சார். "serum mark பண்ணு", "timer 30", "next task" மாதிரி சொல்லுங்க.';
+  }
+  push('ai',out);paint('பேசுகிறேன்');await speak(out);paint('Tap the orb or type');
 }
 
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-ya]');
-  if (!b) return;
-  const a = b.dataset.ya;
-  if (a === 'mic') startVoice();
-  if (a === 'send') {
-    const inp = document.getElementById('yushi-in');
-    if (inp) { handleUserInput(inp.value); inp.value = ''; }
-  }
-  if (a === 'savews') {
-    const inp = document.getElementById('yushi-ws');
-    if (inp) { set(YUSHI_WS_KEY, inp.value.trim()); connectWS(); render(); }
-  }
-  if (a === 'clear') {
-    localStorage.removeItem(YUSHI_HIST_KEY);
-    render();
-  }
+async function talk(){
+  if(busy){live=false;try{P().SpeechRecognition?await P().SpeechRecognition.stop():recog&&recog.stop()}catch(e){}return}
+  busy=true;let empty=0;
+  try{
+    do{paint('கேட்கிறேன்...');const t=await listen();if(t){empty=0;await handle(t)}else empty++}while(live&&empty<3&&tab==='yushi');
+  }catch(e){live=false;push('ai',e.message||'Voice error சார்')}
+  busy=false;live=false;paint('Tap the orb or type');
+}
+
+function view(){
+  return `<div class="hd"><h1>Yushi</h1><p>${esc(state)}</p></div><div class="sheet">
+  <div class="card pad" style="text-align:center">
+    <button class="yushi-orb${busy?' listening':''}" data-ya="mic" aria-label="Speak to Yushi" style="width:96px;height:96px;border-radius:50%;border:0;background:var(--lav);font-size:2rem">🎙</button>
+    <div class="row" style="gap:8px;margin-top:12px;justify-content:center"><button class="mark" data-ya="live">${live?'Stop Live':'Live Mode'}</button><button class="mark" data-ya="lang">${get(LK,'en-IN')==='ta-IN'?'தமிழ்':'English'}</button></div>
+  </div>
+  <div class="sec"><div class="card pad">${hist().map(m=>`<div class="yushi-bubble ${esc(m.role)}">${esc(m.text)}</div>`).join('')}</div>
+  <div class="row" style="margin-top:10px;gap:8px"><input id="yushi-in" placeholder="serum mark / timer 30" style="flex:1;padding:12px;border-radius:14px;background:var(--s1);color:var(--ink);border:1px solid var(--line);font:inherit"><button class="mark" data-ya="send">Send</button></div></div></div>`;
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-ya]');if(!b)return;const a=b.dataset.ya;
+  if(a==='mic')talk();
+  if(a==='live'){if(busy)talk();else{live=true;talk()}}
+  if(a==='lang'){set(LK,get(LK,'en-IN')==='ta-IN'?'en-IN':'ta-IN');render()}
+  if(a==='send')handle(document.getElementById('yushi-in').value);
 });
 
-window.XV = window.XV || {};
-window.XV.yushi = vYushi;
-
-const tabs = document.getElementById('tabs');
-if (tabs && !tabs.querySelector('[data-t="yushi"]')) {
-  const btn = document.createElement('button');
-  btn.dataset.t = 'yushi';
-  btn.innerHTML = '<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Yushi';
-  tabs.appendChild(btn);
-}
-
-connectWS();
+window.XV=window.XV||{};window.XV.yushi=view;
+const tabs=document.getElementById('tabs');
+if(tabs&&!tabs.querySelector('[data-t="yushi"]')){const b=document.createElement('button');b.dataset.t='yushi';b.innerHTML='<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Yushi';tabs.appendChild(b)}
+window.HLYushi={handle};
 })();
